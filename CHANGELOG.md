@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3
+- Fixed (Windows): a damaged database file was not set aside before the backup was restored, because the integrity check kept the file open. The check now always releases it, and falls back to copying the damaged file if it cannot be moved.
+- CI: the two operating systems no longer cancel each other when one fails.
+
 ## 2.3.2
 - License (PolyForm Noncommercial 1.0.0), licensing summary, trademark policy, contributor terms, security policy, third-party notices, issue and pull request templates, release check script. The installer shows the license.
 

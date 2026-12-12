@@ -1,6 +1,6 @@
 {
   "name": "reload-log",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "Local-first load development tracker for ammunition reloading.",
   "private": true,
   "main": "server.js",

@@ -42,12 +42,15 @@ class Store {
   _open() {
     let ok = true;
     if (fs.existsSync(this.file)) {
+      let probe = null;
       try {
-        const probe = new DatabaseSync(this.file);
+        probe = new DatabaseSync(this.file);
         const res = probe.prepare('PRAGMA integrity_check').get();
-        probe.close();
         ok = res && Object.values(res)[0] === 'ok';
       } catch (e) { ok = false; }
+      // Always release the file. On Windows an open handle blocks renaming a damaged file,
+      // which would stop it being set aside before the backup is restored.
+      try { if (probe) probe.close(); } catch (e) { /* ignore */ }
     }
     if (!ok) this._recoverFromCorruption();
     this.db = new DatabaseSync(this.file);
@@ -65,7 +68,10 @@ class Store {
 
   _recoverFromCorruption() {
     const bad = path.join(this.dir, `corrupt-${stamp()}.sqlite`);
-    try { fs.renameSync(this.file, bad); } catch (e) { /* ignore */ }
+    try { fs.renameSync(this.file, bad); } catch (e) {
+      // Could not move it (locked or on another drive): keep a copy so nothing is lost.
+      try { fs.copyFileSync(this.file, bad); } catch (e2) { /* ignore */ }
+    }
     for (const ext of ['-wal', '-shm']) { try { fs.unlinkSync(this.file + ext); } catch (e) { /* ignore */ } }
     const latest = this.listBackups()[0];
     this.recovery = { corruptCopy: bad, restoredFrom: latest ? latest.name : null, at: new Date().toISOString() };
