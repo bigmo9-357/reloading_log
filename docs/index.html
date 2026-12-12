@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reload Log - a private logbook for ammunition reloaders</title>
+<meta name="description" content="Free, offline logbook for reloaders: lots, test runs, chronograph data, charts and printable lot labels. Your data stays on your computer.">
+<meta property="og:title" content="Reload Log">
+<meta property="og:description" content="A private, offline logbook for ammunition reloaders.">
+<meta property="og:image" content="https://bigmo9-357.github.io/reloading_log/screenshots/03-chart.png">
+<style>
+  :root { --bg:#1b1b18; --panel:#252520; --line:#3a3a32; --text:#ece8df; --muted:#a29d90; --amber:#c1923f; --amber-d:#8a6420; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color:var(--amber); }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 24px; }
+  header.top { border-bottom:1px solid var(--line); }
+  header.top .wrap { display:flex; align-items:center; justify-content:space-between; height:64px; }
+  .brand { font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text); text-decoration:none; }
+  nav a { margin-left:22px; color:var(--muted); text-decoration:none; font-size:15px; }
+  nav a:hover { color:var(--text); }
+  .hero { padding:72px 0 40px; text-align:center; }
+  .hero h1 { font-size:clamp(34px,6vw,56px); line-height:1.1; margin:0 0 18px; }
+  .hero p.lead { font-size:20px; color:var(--muted); max-width:680px; margin:0 auto 30px; }
+  .btn { display:inline-block; padding:13px 26px; border-radius:8px; font-weight:700; text-decoration:none; border:2px solid var(--amber); }
+  .btn.primary { background:var(--amber); color:#1b1b18; }
+  .btn.primary:hover { background:#d4a44c; }
+  .btn.ghost { color:var(--amber); margin-left:10px; }
+  .btn.ghost:hover { background:rgba(193,146,63,.12); }
+  .fine { color:var(--muted); font-size:14px; margin-top:14px; }
+  .shot { margin:34px auto 0; max-width:960px; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.45); }
+  .shot img { display:block; width:100%; height:auto; }
+  .notice { background:#2b221a; border:1px solid #6b4a2a; border-radius:10px; padding:16px 20px; margin:44px 0 0; color:#e6d3bd; }
+  section { padding:60px 0 8px; }
+  h2 { font-size:30px; margin:0 0 10px; }
+  .sub { color:var(--muted); margin:0 0 28px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
+  .card h3 { margin:0 0 6px; font-size:18px; }
+  .card p { margin:0; color:var(--muted); font-size:16px; }
+  .gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:22px; }
+  figure { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure img { display:block; width:100%; height:auto; }
+  figcaption { padding:12px 16px; color:var(--muted); font-size:15px; }
+  ol.steps { padding-left:22px; }
+  ol.steps li { margin:8px 0; }
+  .feedback { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:30px; }
+  .feedback .row { display:flex; flex-wrap:wrap; gap:12px; margin-top:18px; }
+  footer { margin-top:70px; border-top:1px solid var(--line); padding:30px 0 50px; color:var(--muted); font-size:14px; }
+  footer a { color:var(--muted); }
+  code { background:#12120f; border:1px solid var(--line); border-radius:5px; padding:1px 6px; font-size:.92em; }
+  @media (max-width:640px) { nav { display:none; } .btn.ghost { margin:12px 0 0; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#">Reload Log</a>
+  <nav><a href="#features">Features</a><a href="#screens">Screenshots</a><a href="#install">Install</a><a href="#feedback">Feedback</a></nav>
+</div></header>
+
+<main>
+<div class="wrap">
+  <div class="hero">
+    <h1>A private logbook for your reloading data</h1>
+    <p class="lead">Keep every lot, test and chronograph string in one place, see your own numbers as charts, and print lot labels for the ammo box. Free for personal use. Works offline.</p>
+    <a class="btn primary" href="https://github.com/bigmo9-357/reloading_log/releases/latest">Download for Windows</a>
+    <a class="btn ghost" href="#feedback">Share feedback</a>
+    <p class="fine">Windows 10 or 11, 64-bit. Not code-signed yet, so Windows may show a SmartScreen warning: choose "More info", then "Run anyway".</p>
+    <div class="shot"><img src="screenshots/03-chart.png" alt="Reload Log showing a velocity-by-step chart with standard-deviation whiskers" width="1280" height="800"></div>
+    <div class="notice"><strong>It records and analyzes the data you enter. It does not recommend, rank or validate any load.</strong> Always work from current published load data and watch for pressure signs. All numbers in these screenshots are fictional sample data.</div>
+  </div>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <p class="sub">Built around the tests reloaders actually run.</p>
+    <div class="grid">
+      <div class="card"><h3>The common test types</h3><p>Satterlee, OCW, Ladder, Round Robin, Tall Target, Seating Depth, Temperature Sensitivity and Custom. Each asks only for the data it needs.</p></div>
+      <div class="card"><h3>Fast velocity entry</h3><p>Type or paste a whole string, move with Enter, import CSV, and get a flag when a number looks like a typo.</p></div>
+      <div class="card"><h3>Charts you can check</h3><p>Eight views sit right under the table they come from: velocity by step, change between steps, shot string, running ES, group size, group centers, vertical impact and velocity vs. temperature.</p></div>
+      <div class="card"><h3>Groups from a photo</h3><p>Calibrate a target photo, mark the holes, and get extreme spread and mean radius.</p></div>
+      <div class="card"><h3>Published data comparison</h3><p>Enter what the manual says and see where your own numbers differ.</p></div>
+      <div class="card"><h3>Every lot, tested or not</h3><p>Components, rounds on hand, a use log, and a cross-reference by powder, bullet, primer or brass.</p></div>
+      <div class="card"><h3>Printable lot labels</h3><p>Caliber, lot, date, bullet, powder and charge, primer, brass, COAL / CBTO and notes, on Avery 5163-style 2 &times; 4 in or 5160-style 1 &times; 2&#8541; in sheets.</p></div>
+      <div class="card"><h3>Your data stays yours</h3><p>Stored on your computer, backed up automatically each day, never uploaded. No account, no internet needed.</p></div>
+    </div>
+  </section>
+
+  <section id="screens">
+    <h2>Screenshots</h2>
+    <p class="sub">Fictional sample data, dark and light themes.</p>
+    <div class="gallery">
+      <figure><img loading="lazy" src="screenshots/02-test-run.png" alt="A test run with analysis table and chart picker"><figcaption>A test run: your table, then the charts built from it.</figcaption></figure>
+      <figure><img loading="lazy" src="screenshots/04-temperature.png" alt="Velocity versus temperature with a straight-line fit"><figcaption>Temperature sensitivity with a straight-line fit.</figcaption></figure>
+      <figure><img loading="lazy" src="screenshots/05-ammo.png" alt="Ammo inventory table"><figcaption>Ammo inventory: every lot, filterable, with select boxes for printing labels.</figcaption></figure>
+      <figure><img loading="lazy" src="screenshots/06-label.png" alt="Print lot label dialog with preview"><figcaption>Lot label preview with size, copies and skip options.</figcaption></figure>
+      <figure><img loading="lazy" src="screenshots/07-light.png" alt="Light theme"><figcaption>Light theme.</figcaption></figure>
+      <figure><img loading="lazy" src="screenshots/01-home.png" alt="Home screen with a firearm and lot tree"><figcaption>Firearms, lots and test runs in a tree on the left.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li>Open the <a href="https://github.com/bigmo9-357/reloading_log/releases/latest">latest release</a> and download <code>ReloadLog-Setup-&lt;version&gt;.exe</code>.</li>
+      <li>Run it. If Windows SmartScreen says it is unrecognized, choose <strong>More info</strong>, then <strong>Run anyway</strong>. A SHA-256 checksum file is on the release page if you want to verify the download.</li>
+      <li>Start <strong>Reload Log</strong> from the Start menu, and accept the first-run notice. Choose "load sample data" to look around before entering your own.</li>
+    </ol>
+    <p class="sub">Mac or Linux? You can run it from source with Node.js 22.13+: see the <a href="https://github.com/bigmo9-357/reloading_log#run-it-from-source-windows-mac-linux">instructions on GitHub</a>.</p>
+  </section>
+
+  <section id="feedback">
+    <h2>Tell us how it went</h2>
+    <div class="feedback">
+      <p style="margin:0">Reload Log is new, and first impressions help most. What worked? What was confusing? Which chronograph or test type did you need? Label printing in particular has not been tested on many label brands yet.</p>
+      <div class="row">
+        <a class="btn primary" href="https://github.com/bigmo9-357/reloading_log/issues/new?template=first_impressions.md">Share your first impressions</a>
+        <a class="btn ghost" style="margin-left:0" href="https://github.com/bigmo9-357/reloading_log/issues/new?template=bug_report.md">Report a bug</a>
+        <a class="btn ghost" style="margin-left:0" href="https://github.com/bigmo9-357/reloading_log/issues/new?template=feature_request.md">Request a feature</a>
+        <a class="btn ghost" style="margin-left:0" href="mailto:bigmo9@gmail.com?subject=Reload%20Log%20feedback">Email instead</a>
+      </div>
+      <p class="fine" style="margin-bottom:0">GitHub feedback needs a free GitHub account and is public. Please don't post load recipes or personal data. Requests for load recommendations or built-in load data can't be accepted.</p>
+    </div>
+  </section>
+</div>
+</main>
+
+<footer><div class="wrap">
+  <p>Reload Log is free for personal and other noncommercial use under the PolyForm Noncommercial License 1.0.0. The source is available to read and change; it is not OSI "open source". <a href="https://github.com/bigmo9-357/reloading_log/blob/main/LICENSING.md">License details</a> &middot; <a href="https://github.com/bigmo9-357/reloading_log/blob/main/TRADEMARK.md">Trademark</a> &middot; <a href="https://github.com/bigmo9-357/reloading_log">Source on GitHub</a></p>
+  <p>Reload Log is a data logging and analysis tool. It is not a source of load data, and nothing in it is a recommendation or a statement that any load is safe.</p>
+</div></footer>
+</body>
+</html>

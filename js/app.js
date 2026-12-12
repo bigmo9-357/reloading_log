@@ -443,12 +443,12 @@ async function renderDashboard() {
   if (shots.length > 0) {
     const age = backupAgeDays();
     if (age === null || age >= 7) {
-      const banner = el(`<div class="backup-banner"><span>${age === null ? 'You haven\u2019t backed up yet.' : `Last backup was ${age} days ago.`} Your data lives in this browser only.</span> <button class="btn small">Back up now</button> <a class="text-link" href="#/data">Link a folder for automatic backup</a></div>`);
+      const banner = el(`<div class="backup-banner"><span>${age === null ? 'You haven\u2019t exported a copy yet.' : `Your last exported copy is ${age} days old.`} Your data is saved on this computer with automatic daily backups; an exported copy also keeps one somewhere else, such as a USB drive.</span> <button class="btn small">Export a copy</button> <a class="text-link" href="#/data">Data &amp; Storage</a></div>`);
       banner.querySelector('button').addEventListener('click', async () => { await exportData(); router(); });
       body.appendChild(banner);
     }
   }
-  body.appendChild(el('<p class="ga-muted">All data stays in this browser \u2014 export regularly from the sidebar to back it up, since clearing browser data will erase it.</p>'));
+  body.appendChild(el('<p class="ga-muted">All data stays on this computer. Backups are made automatically each day; see Data & Storage for where they are kept.</p>'));
 
   if (isStaleRender(__rid)) return;
   mainShell('Reload Log', '', body);

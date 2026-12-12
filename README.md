@@ -1,51 +1,89 @@
-# Reload Log 2.0
+# Reload Log
 
-Local-first tracker for ammunition reloading data: lots, test runs (Satterlee, OCW, Ladder, Round Robin, Tall Target, Seating Depth, Temperature, Custom), velocity statistics, target-photo group measurement, published-data comparison, and an ammo inventory by lot.
+**A private, offline logbook for ammunition reloaders.** Keep every lot, test and chronograph string in one place, see your own velocity data as charts, and print lot labels for the ammo box.
 
-It records and analyzes your own data. It does not recommend, validate or certify any load.
+[**Download for Windows**](https://github.com/bigmo9-357/reloading_log/releases/latest) · [Website](https://bigmo9-357.github.io/reloading_log/) · [Share feedback](https://github.com/bigmo9-357/reloading_log/issues/new/choose)
 
-## Run it
+![Velocity-by-step chart with standard-deviation whiskers](docs/screenshots/03-chart.png)
 
-Requires **Node.js 22.13 or newer** (current LTS): https://nodejs.org . Nothing else to install.
+> **Reload Log records and analyzes the data you enter. It does not recommend, rank, or validate any load.** Always work from current published load data and watch for pressure signs. Everything in the screenshots is fictional sample data.
 
-- **Windows:** double-click `start.bat` (shows a console you can read), or `start-app-window.bat` for a clean app window with no browser tabs. To get a Desktop icon, right-click `create-desktop-shortcut.ps1` and choose Run with PowerShell.
-- **Mac/Linux:** `./start.command` or `./start.sh`.
-- Or: `npm start`, then open http://localhost:8080 .
+## What it does
 
-Your data is stored in a database file in your user profile (the exact folder is shown under **Data & Storage**), with automatic daily backups, so closing the browser, clearing its data, or changing the port never loses it. Coming from the earlier browser-only version? The app offers to move that data in on first start, or use Import with an old export file.
+- **Log the tests reloaders actually run:** Satterlee, OCW, Ladder, Round Robin, Tall Target, Seating Depth, Temperature Sensitivity, and Custom. Each asks only for the data it needs.
+- **Fast velocity entry:** type or paste a whole string from your chronograph, move between boxes with Enter, import CSV, and get a flag when a number looks like a typo.
+- **See your data.** Charts sit right under the table they come from, so you can check the numbers yourself:
+  velocity by step, change between steps, shot-by-shot string, running extreme spread, group size, group centers, vertical impact on a shared target, and velocity versus temperature.
+- **Measure groups from a photo:** calibrate a target photo, mark the holes, and get extreme spread and mean radius.
+- **Compare with published data:** enter what the manual says and see where your numbers differ.
+- **Track every lot you load,** tested or not: components, how many rounds are left, a use log, and a cross-reference by powder, bullet, primer or brass.
+- **Print lot labels** (details below).
+- **Your data stays yours.** It is stored in a database on your own computer, backed up automatically every day, and never sent anywhere. No account and no internet connection needed.
 
-If it will not start: run it from a Command Prompt (`node server.js`) and read the message. "Port in use" means another copy is running. "Node.js 22.13 or newer" means update Node.
+| Test runs and charts | Temperature sensitivity |
+| --- | --- |
+| ![A test run with its analysis table and chart picker](docs/screenshots/02-test-run.png) | ![Velocity versus temperature with a straight-line fit](docs/screenshots/04-temperature.png) |
 
-## Tests
+| Ammo inventory | Printable lot labels |
+| --- | --- |
+| ![Ammo inventory table of lots with select boxes](docs/screenshots/05-ammo.png) | ![Print lot label dialog with a label preview](docs/screenshots/06-label.png) |
 
-`npm test` (details in docs/ARCHITECTURE.md). Statistics definitions: docs/STATS.md.
+There is also a light theme and a larger-text option:
 
----
+![Light theme](docs/screenshots/07-light.png)
 
-## Features
+## Install
 
-- Test types: Satterlee, OCW, Ladder, Round Robin, Tall Target, Seating Depth, Temperature Sensitivity, Custom, each asking only for the data it needs.
-- Quick velocity entry grid, keyboard-first shot entry, paste from a chronograph, CSV import, typo flags.
-- Target photo calibration and group measurement; shared-target tests.
-- Published data comparison with mismatch and above-published-max flags.
-- Ammo inventory: every lot with how it is loaded, rounds on hand, use log, cross-reference by component.
-- Undo for deletes, duplicate steps and test runs, printable range card, CSV export, light theme and larger text.
-- Backups, restore, validated import/export, diagnostics (Data & Storage).
+### Windows (easiest)
 
-## License
+1. Open the [latest release](https://github.com/bigmo9-357/reloading_log/releases/latest) and download **ReloadLog-Setup-&lt;version&gt;.exe**.
+2. Run it. The installer is not yet code-signed, so Windows SmartScreen may say it is unrecognized. Choose **More info**, then **Run anyway**. You can compare the file's SHA-256 with the checksum file on the release page.
+3. Start **Reload Log** from the Start menu.
 
-Free for personal and other noncommercial use; the source is available to read and change. Selling it, or using it in a paid product or service, needs a commercial license from the owner. This is the PolyForm Noncommercial License 1.0.0 (see [LICENSE](LICENSE) and the plain-language [LICENSING.md](LICENSING.md)). The name "Reload Log" is covered separately in [TRADEMARK.md](TRADEMARK.md). Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
+On first start the app shows a short notice (it does not recommend or validate loads) and offers to load sample data so you can look around. Delete the sample rifle from its page when you are done.
+
+### Run it from source (Windows, Mac, Linux)
+
+Requires [Node.js](https://nodejs.org) **22.13 or newer**. Nothing else to install.
+
+```
+git clone https://github.com/bigmo9-357/reloading_log.git
+cd reloading_log
+npm start
+```
+
+Then open http://localhost:8080 . Windows users can also double-click `start.bat`, or `start-app-window.bat` for a window without browser tabs. Mac and Linux: `./start.command` or `./start.sh`.
+
+If it will not start, run `node server.js` from a Command Prompt and read the message. "Port in use" means another copy is already running; "Node.js 22.13 or newer" means update Node.
+
+## Your data and backups
+
+The database lives in `%APPDATA%\ReloadLog` on Windows (the exact folder is shown under **Data & Storage** in the app). It is backed up automatically each day, and you can make a manual backup, restore from one, export everything, or import an export. If the database file is ever damaged, the app sets it aside and restores the newest backup on startup.
 
 ## Lot labels
 
-"Print label" on a lot page, or tick lots in Ammo Inventory and use "Print labels". Each label shows caliber, lot #, date, bullet, powder and charge, primer, brass (headstamp, make, times fired before), COAL / CBTO and notes, with write-in lines for anything left blank. Sizes: 2 x 4 in (10 per page, Avery 5163 layout), 1 x 2 5/8 in (30 per page, Avery 5160 layout) and plain paper with cut lines. You can set copies, skip labels already used on a part-used sheet, and turn off the handload reminder line. Print at 100% / actual size. Labels only print what you entered; they never add advice.
+Use **Print label** on a lot page, or tick lots in Ammo Inventory and choose **Print labels**. Each label shows caliber, lot number, date, bullet, powder and charge, primer, brass (headstamp and how many times it was fired before), COAL / CBTO, and notes. Anything left blank prints as a write-in line.
 
-## Charts
+Sizes: 2 × 4 in (10 per page, Avery 5163 layout), 1 × 2⅝ in (30 per page, Avery 5160 layout), and plain paper with cut lines. You can set the number of copies, skip labels already used on a part-used sheet, and turn off the handload reminder line. Print at 100% / actual size. Labels only print what you entered; they never add advice. Label layouts have been checked on screen and as PDF output but not yet on real label stock, so please tell us how they print on yours.
 
-Each test run has a chart picker under its analysis table. Tabs: velocity by step (with SD or lowest-to-highest whiskers), change between steps, shot-by-shot string (average and one-SD band), running ES, group size (with optional velocity line), group centers (POI), vertical impact on a shared target, and velocity vs temperature with a straight-line fit. Only views that suit the test and have enough data are enabled; the rest are greyed out with the reason. Charts describe your own data and never rank loads. The math lives in `js/charts.js` (`Charts.calc`) and is unit-tested.
+## Feedback
+
+First impressions are the most useful thing right now. [Tell us what worked and what didn't](https://github.com/bigmo9-357/reloading_log/issues/new/choose): bugs, confusing screens, a chronograph format you'd like imported, or a test type that is missing. Requests for built-in load data or load recommendations cannot be accepted (see above).
+
+## License
+
+Free for personal and other noncommercial use; the source is available to read and change. Selling it, or using it in a paid product or service, needs a commercial license from the owner. This is the PolyForm Noncommercial License 1.0.0 (see [LICENSE](LICENSE) and the plain-language [LICENSING.md](LICENSING.md)). It is source-available, not OSI "open source". The name "Reload Log" is covered separately in [TRADEMARK.md](TRADEMARK.md). Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
+
+## For developers
+
+- `npm test` runs the unit and server tests; the browser tests run too if Playwright is installed (`npm install --no-save playwright`). Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Statistics definitions are in [docs/STATS.md](docs/STATS.md).
+- `node scripts/screenshots.js` regenerates the screenshots above from the built-in sample data.
+- Releases: see [docs/RELEASING.md](docs/RELEASING.md). The desktop app (Electron) lives in `desktop/`.
 
 ## Not done yet
 
-- Desktop wrapper (Electron, `desktop/`) is built but the Windows installer (.exe) and the app window are untested on real Windows; auto-update and code signing are not done.
-- Moving the UI to a component framework with TypeScript; photos stored as files instead of inside records.
-- Accessibility audit; metric units and settings; real chronograph-format importers; component inventory ledger; sync and phone entry; automatic hole detection.
+- Code signing and automatic updates for the Windows installer.
+- Importers for common chronograph file formats (LabRadar, MagnetoSpeed, Garmin Xero, and others).
+- Metric units and a settings page; a component inventory ledger; automatic hole detection on target photos; phone entry and sync.
+- An accessibility audit.
+- A lawyer's review of the license, trademark and contributor documents.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4
+- Fixed wording on the home screen that still said data lives only in the browser. Data is saved on the computer with automatic daily backups.
+- New README with screenshots, a project website (docs/), a first-impressions feedback template, and `scripts/screenshots.js` to regenerate the screenshots.
+
 ## 2.3.3
 - Fixed (Windows): a damaged database file was not set aside before the backup was restored, because the integrity check kept the file open. The check now always releases it, and falls back to copying the damaged file if it cannot be moved.
 - CI: the two operating systems no longer cancel each other when one fails.
