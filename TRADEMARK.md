@@ -15,4 +15,6 @@ Forks must pick a different name and icon, and should state clearly that they ar
 
 Third-party names that appear in the app (for example label layouts that match common sheet stock) belong to their owners. Their use here only describes compatibility and does not imply endorsement.
 
+**Status:** "Reload Log" is not a registered trademark. The owner claims only the rights that come from using the name for this project. This policy states how the owner asks the name and icon to be used; it does not change the code license.
+
 Owner: **Mike Mosier**. Contact: **bigmo9@gmail.com**.
