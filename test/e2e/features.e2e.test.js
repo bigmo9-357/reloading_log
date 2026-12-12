@@ -51,14 +51,18 @@ test('UI features: grid, shortcuts, undo, duplicate, themes, escaping', { skip: 
     await page.waitForTimeout(400);
     ok(await page.locator('.shot-row').count() >= 2, 'enter adds shot row');
     ok(await page.evaluate(() => document.activeElement.classList.contains('shot-v')), 'focus in new shot');
-    await page.keyboard.type('2710'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+    await page.keyboard.type('2710'); await page.keyboard.press('Enter');
+    // Wait for the third row to exist (slow CI machines need longer than a fixed pause)
+    await page.waitForFunction(() => document.querySelectorAll('.shot-v').length >= 3, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(300);
     await page.evaluate(() => {
       const inp = document.querySelector('.shot-v:focus') || document.querySelectorAll('.shot-v')[2];
       inp.focus();
       const dt = new DataTransfer(); dt.setData('text', '2705, 2708, 2712');
       inp.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.querySelectorAll('.shot-v').length >= 5, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(300);
     const sv = await page.evaluate(() => Array.from(document.querySelectorAll('.shot-v')).map(i => i.value));
     ok(sv.length >= 5, 'shots after paste ' + sv.join(','));
     ok(await page.locator('.shot-note').first().getAttribute('tabindex') === '-1', 'note skipped by tab');
@@ -68,7 +72,8 @@ test('UI features: grid, shortcuts, undo, duplicate, themes, escaping', { skip: 
     // ] shortcut
     await page.locator('#main-pane h1').click();
     await page.keyboard.press(']');
-    await page.waitForTimeout(600);
+    await page.waitForSelector('#nav-prev-step', { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(300);
     ok(await page.locator('#nav-prev-step').count() === 1, ']' + ' goes to next step');
     // duplicate step
     await page.click('button:has-text("Duplicate step")');
