@@ -1,0 +1,29 @@
+{
+  "name": "reload-log-desktop",
+  "version": "2.3.2",
+  "description": "Reload Log - ammunition reloading test log (desktop app)",
+  "author": "Reload Log",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "stage": "node stage.js",
+    "start": "npm run stage && electron .",
+    "smoke": "npm run stage && electron . --smoke-test",
+    "dist:win": "npm run stage && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.reloadlog.app",
+    "productName": "Reload Log",
+    "asar": false,
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "package.json", "webapp/**/*"],
+    "artifactName": "ReloadLog-Setup-${version}.${ext}",
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "signAndEditExecutable": false },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Reload Log", "deleteAppDataOnUninstall": false }
+  }
+}

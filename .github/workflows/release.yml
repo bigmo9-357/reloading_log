@@ -1,0 +1,51 @@
+# Builds the Windows installer on a real Windows runner (no Wine needed) and attaches it to a
+# versioned GitHub Release. Run it by pushing a tag like v2.3.1, or by hand from the Actions tab.
+# The installer is UNSIGNED unless you add the signing secrets described in docs/RELEASING.md.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Release check (no placeholders left, versions agree)
+        run: node scripts/check-release.js
+      - name: Tests (server, stats, charts, labels)
+        run: node --test "test/*.test.js"
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build installer
+        working-directory: desktop
+        env:
+          # Optional code signing. Leave these secrets unset for an unsigned build.
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run dist:win
+      - name: Checksums
+        working-directory: desktop/dist
+        shell: pwsh
+        run: Get-FileHash ReloadLog-Setup-*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReloadLog-installer
+          path: |
+            desktop/dist/ReloadLog-Setup-*.exe
+            desktop/dist/SHA256SUMS.txt
+      - name: Attach to the release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/ReloadLog-Setup-*.exe
+            desktop/dist/SHA256SUMS.txt

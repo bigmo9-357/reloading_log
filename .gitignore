@@ -1,0 +1,11 @@
+node_modules/
+desktop/webapp/
+desktop/dist/
+*.log
+.DS_Store
+Thumbs.db
+# local data and scratch
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+backups/
