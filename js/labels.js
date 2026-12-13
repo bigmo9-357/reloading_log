@@ -13,9 +13,11 @@ const fmtNum = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? (d != nu
 Labels.model = function (lot) {
   const l = lot || {};
   const join = (...p) => p.filter(has).join(' · ');
-  const charge = typeof l.loadCharge === 'number' && Number.isFinite(l.loadCharge) ? `${l.loadCharge} gr` : '';
-  const coal = typeof l.loadCoal === 'number' && Number.isFinite(l.loadCoal) ? `COAL ${fmtNum(l.loadCoal, 3)} in` : '';
-  const cbto = typeof l.loadCbto === 'number' && Number.isFinite(l.loadCbto) ? `CBTO ${fmtNum(l.loadCbto, 3)} in` : '';
+  // Stored values are grains and inches; the label prints in the units the person chose (see units.js).
+  const U = typeof Units !== 'undefined' ? Units : require('./units.js');
+  const charge = typeof l.loadCharge === 'number' && Number.isFinite(l.loadCharge) ? U.text('weight', l.loadCharge) : '';
+  const coal = typeof l.loadCoal === 'number' && Number.isFinite(l.loadCoal) ? `COAL ${fmtNum(U.show('length', l.loadCoal), U.decimals('length'))} ${U.label('length')}` : '';
+  const cbto = typeof l.loadCbto === 'number' && Number.isFinite(l.loadCbto) ? `CBTO ${fmtNum(U.show('length', l.loadCbto), U.decimals('length'))} ${U.label('length')}` : '';
   const fired = typeof l.brassFiringCount === 'number' && Number.isFinite(l.brassFiringCount) ? `${l.brassFiringCount}× fired before` : '';
   return {
     caliber: (l.caliber || '').trim(),

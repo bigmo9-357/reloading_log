@@ -24,11 +24,12 @@ async function renderDataPane() {
   body.appendChild(el(`<table class="load-table">
     <tr><th>Data folder</th><td><code>${esc(st.dataDir)}</code></td></tr>
     <tr><th>Records</th><td>${Object.entries(st.counts).map(([k, v]) => `${v} ${esc(k)}`).join(' · ')}</td></tr>
+    <tr><th>Target photos</th><td>${st.photos ? `${st.photos.count} picture${st.photos.count === 1 ? '' : 's'}, ${(st.photos.bytes / 1048576).toFixed(1)} MB, in the <code>photos</code> folder inside the data folder` : 'none yet'}</td></tr>
     <tr><th>Version</th><td>Reload Log ${esc(st.version)} (data format ${esc(st.schemaVersion)})</td></tr></table>`));
-  body.appendChild(el('<p class="ga-muted">To move to another computer, use Export below and Import on the other machine, or copy the data folder while the app is closed.</p>'));
+  body.appendChild(el('<p class="ga-muted">Target photos are ordinary image files in the photos folder. To move to another computer, use Export below and Import on the other machine (the export includes the pictures), or copy the whole data folder while the app is closed.</p>'));
 
   body.appendChild(el('<h2>Backups</h2>'));
-  body.appendChild(el('<p class="blurb">A backup is made automatically about once a day when you use the app (the newest 14 are kept), and a safety copy is made before any import or restore.</p>'));
+  body.appendChild(el('<p class="blurb">A backup is made automatically about once a day when you use the app (the newest 14 are kept), and a safety copy is made before any import or restore. A backup file holds your records; the target pictures stay in the photos folder, and the app never deletes a picture that a backup still needs. To keep your pictures safe off this computer, use Export (it includes them) or copy the whole data folder.</p>'));
   const nowBtn = el('<button class="btn small">Back up now</button>');
   nowBtn.addEventListener('click', async () => {
     nowBtn.disabled = true;
@@ -39,7 +40,7 @@ async function renderDataPane() {
   if (backups.length) {
     const t = el('<table class="data-table"><thead><tr><th>When</th><th>Kind</th><th>Size</th><th></th></tr></thead><tbody></tbody></table>');
     backups.slice(0, 30).forEach((b) => {
-      const kind = (b.name.match(/-(auto|manual|pre-restore)\.sqlite$/) || [])[1] || 'backup';
+      const kind = (b.name.match(/-(auto|manual|pre-restore|pre-photos)\.sqlite$/) || [])[1] || 'backup';
       const tr = el(`<tr><td>${esc(new Date(b.mtime).toLocaleString())}</td><td>${esc(kind)}</td><td>${(b.size / 1024).toFixed(0)} KB</td><td><button class="btn small ghost">Restore</button></td></tr>`);
       tr.querySelector('button').addEventListener('click', async () => {
         const ok = await confirmDialog(`Replace everything in the app with the backup from ${new Date(b.mtime).toLocaleString()}? A safety copy of your current data is made first.`);

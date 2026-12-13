@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0
+- **Metric units and a Settings page.** Choose velocity (fps or m/s), weight (gr or g), length (in or mm), temperature (°F or °C) and altitude (ft or m), or pick the US or Metric preset. Entry boxes, tables, charts, the analysis text, CSV exports and printed lot labels all follow the choice, and every box shows its unit. Your saved data is not converted or changed: numbers are stored in their original units and converted only on screen, so you can switch back and forth freely. The analysis always runs on the stored numbers, so results do not depend on the display unit. Chronograph CSV files whose velocity column says m/s or fps are read in that unit.
+- **Target photos are now image files** in a `photos` folder inside the data folder, instead of being stored inside the database. Existing photos are moved out automatically on first start, after a safety backup. A `.sqlite` backup holds the records only; photos stay in the folder, and the app never deletes a picture that a backup still needs. Export includes the pictures.
+- Fixed: the velocity chart on the rifle page was hard to read in the light theme.
+- Added `docs/TESTER-GUIDE.md`.
+- Updated the GitHub Actions used for builds (clears the Node.js 20 warning).
+
 ## 2.3.4
 - Fixed wording on the home screen that still said data lives only in the browser. Data is saved on the computer with automatic daily backups.
 - New README with screenshots, a project website (docs/), a first-impressions feedback template, and `scripts/screenshots.js` to regenerate the screenshots.

@@ -72,6 +72,7 @@ async function router() {
     if (parts[0] === 'recipe' && parts[1]) return await renderRecipe(parts[1]);
     if (parts[0] === 'sources') return await renderSources();
     if (parts[0] === 'data') return await renderDataPane();
+    if (parts[0] === 'settings') return await renderSettings();
     if (parts[0] === 'compare') return await renderComparePane();
     if (parts[0] === 'ammo') return await renderAmmo();
     await renderDashboard();
@@ -131,6 +132,7 @@ function buildSkeleton() {
 
   const footer = document.getElementById('sidebar-footer');
   footer.appendChild(el('<a href="#/ammo" class="sidebar-footer-link">Ammo Inventory</a>'));
+  footer.appendChild(el('<a href="#/settings" class="sidebar-footer-link">Settings (units)</a>'));
   footer.appendChild(el('<a href="#/data" class="sidebar-footer-link">Data &amp; Storage</a>'));
   footer.appendChild(el('<a href="#/compare" class="sidebar-footer-link">Compare Test Runs</a>'));
   footer.appendChild(el('<a href="#/sources" class="sidebar-footer-link">Published Data Sources</a>'));
@@ -204,7 +206,7 @@ async function runSearch(query) {
   const recipes = await DB.getAll('recipes');
   for (const r of recipes) {
     if ([r.primer, r.bullet, r.notes].some((v) => v && v.toLowerCase().includes(q))) {
-      matches.push({ label: `${esc(r.primer || '')} ${esc(r.bullet || '')}`.trim() || `Step: ${r.x}`, sub: `Step: ${r.x}`, hash: `#/recipe/${r.id}` });
+      matches.push({ label: `${esc(r.primer || '')} ${esc(r.bullet || '')}`.trim() || 'Step', sub: 'Step', hash: `#/recipe/${r.id}` });
     }
   }
   const sources = await DB.getAll('sources');
@@ -461,7 +463,7 @@ function openFirearmForm(existing) {
         <h3>${existing ? 'Edit' : 'Add'} Firearm</h3>
         <label>Name <input class="f-name" value="${esc(existing?.name || '')}" placeholder="e.g. 6.5 CM Hunter"></label>
         <label>Caliber <input class="f-cal" value="${esc(existing?.caliber || '')}"></label>
-        <label>Barrel length (in) <input type="number" step="0.1" class="f-barrel" value="${esc(existing?.barrelLength || '')}"></label>
+        <label>Barrel length (${esc(Units.label('length'))}) <input type="number" step="any" class="f-barrel" value="${esc(Units.input('length', existing?.barrelLength))}"></label>
         <label>Twist rate <input class="f-twist" value="${esc(existing?.twist || '')}" placeholder="e.g. 1:8"></label>
         <label>Rounds fired on this barrel before using this app <input type="number" min="0" step="1" class="f-starting-rounds" value="${esc(existing?.startingRoundCount ?? '')}" placeholder="e.g. 0"></label>
         <label>Notes <textarea class="f-notes">${esc(existing?.notes || '')}</textarea></label>
@@ -478,7 +480,7 @@ function openFirearmForm(existing) {
     const obj = existing || { id: DB.uid() };
     obj.name = overlay.querySelector('.f-name').value.trim() || 'Unnamed Firearm';
     obj.caliber = overlay.querySelector('.f-cal').value.trim();
-    obj.barrelLength = parseFloat(overlay.querySelector('.f-barrel').value) || null;
+    obj.barrelLength = Units.read('length', overlay.querySelector('.f-barrel').value) || null;
     obj.twist = overlay.querySelector('.f-twist').value.trim();
     const startingRaw = overlay.querySelector('.f-starting-rounds').value;
     obj.startingRoundCount = startingRaw === '' ? 0 : parseInt(startingRaw, 10);
@@ -516,8 +518,8 @@ async function favoriteLoadsSection(firearmId) {
     const vstats = Stats.velocityStats(shots);
     list.appendChild(el(`
       <a href="#/recipe/${r.id}" class="card">
-        <div class="card-title">\u2605 ${type.xAxis.label.split(' (')[0]}: ${r.x}${esc(r.primer ? ' \u00b7 ' + r.primer : '')}${esc(r.bullet ? ' \u00b7 ' + r.bullet : '')}</div>
-        <div class="card-sub">${vstats ? `Avg ${fmt(vstats.avg)} fps \u00b7 SD ${fmt(vstats.sd)}` : 'No velocity data'}</div>
+        <div class="card-title">\u2605 ${esc(xText(type, r.x))}${esc(r.primer ? ' \u00b7 ' + r.primer : '')}${esc(r.bullet ? ' \u00b7 ' + r.bullet : '')}</div>
+        <div class="card-sub">${vstats ? `Avg ${fmt(Units.toDisplay('velocity', vstats.avg))} ${Units.label('velocity')} \u00b7 SD ${fmt(Units.deltaToDisplay('velocity', vstats.sd))}` : 'No velocity data'}</div>
       </a>`));
   }
   wrap.appendChild(list);
@@ -553,8 +555,8 @@ async function barrelLifeSection(firearm) {
   if (rows.length > 0) {
     const table = el(`
       <table class="data-table">
-        <thead><tr><th>Test Run</th><th>Shots</th><th>Cumulative Rounds</th><th>Avg Velocity (fps)</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.shotCount}</td><td>${r.cumulative}</td><td>${r.avg != null ? fmt(r.avg) : '\u2014'}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>Test Run</th><th>Shots</th><th>Cumulative Rounds</th><th>Avg Velocity (${Units.label('velocity')})</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.shotCount}</td><td>${r.cumulative}</td><td>${r.avg != null ? fmt(Units.toDisplay('velocity', r.avg)) : '\u2014'}</td></tr>`).join('')}</tbody>
       </table>`);
     wrap.appendChild(table);
 
@@ -567,24 +569,25 @@ async function barrelLifeSection(firearm) {
           const chartWrap = el('<div class="chart-wrap"><canvas></canvas></div>');
           wrap.appendChild(chartWrap);
           if (chartInstance) chartInstance.destroy();
+          const ct = chartTheme();
           chartInstance = makeChart(chartWrap.querySelector('canvas'), {
             type: 'line',
             data: {
               datasets: [{
                 label: 'Avg velocity vs. cumulative rounds',
-                data: usableRows.map((r) => ({ x: r.cumulative, y: r.avg })),
-                borderColor: '#b8863b',
-                backgroundColor: '#b8863b',
+                data: usableRows.map((r) => ({ x: r.cumulative, y: Units.show('velocity', r.avg) })),
+                borderColor: ct.brass,
+                backgroundColor: ct.brass,
                 tension: 0.15,
               }],
             },
             options: {
               parsing: false,
               scales: {
-                x: { type: 'linear', title: { display: true, text: 'Cumulative rounds fired', color: '#c9c4b6' }, ticks: { color: '#c9c4b6' }, grid: { color: '#3a3a35' } },
-                y: { title: { display: true, text: 'Velocity (fps)', color: '#c9c4b6' }, ticks: { color: '#c9c4b6' }, grid: { color: '#3a3a35' } },
+                x: { type: 'linear', ...chartAxis(ct, 'Cumulative rounds fired') },
+                y: chartAxis(ct, `Velocity (${Units.label('velocity')})`),
               },
-              plugins: { legend: { labels: { color: '#e8e4da' } } },
+              plugins: { legend: { labels: { color: ct.text } } },
             },
           });
         } catch (err) {
@@ -606,7 +609,7 @@ async function renderFirearm(id) {
   const lots = await DB.getWhere('lots', 'firearmId', id);
   const body = el('<div class="body"></div>');
 
-  const meta = el(`<p class="meta-line">${esc(firearm.caliber || '')} ${firearm.barrelLength ? '\u00b7 ' + firearm.barrelLength + '" barrel' : ''} ${firearm.twist ? '\u00b7 ' + firearm.twist : ''}</p>`);
+  const meta = el(`<p class="meta-line">${esc(firearm.caliber || '')} ${firearm.barrelLength ? '\u00b7 ' + Units.text('length', firearm.barrelLength) + ' barrel' : ''} ${firearm.twist ? '\u00b7 ' + firearm.twist : ''}</p>`);
   body.appendChild(meta);
   const btnRow = el('<div class="ga-mode-row"></div>');
   const editBtn = el(`<button class="btn small ghost">Edit firearm</button>`);
@@ -673,13 +676,13 @@ async function openLotForm(firearmId, existing) {
           <summary>How this lot is loaded</summary>
           <label>Caliber <input class="l-caliber" value="${esc(existing?.caliber || '')}"></label>
           <label>Powder <input class="l-loadpowder" value="${esc(existing?.loadPowder || '')}" placeholder="brand and type"></label>
-          <label>Charge (gr) <input type="number" step="any" class="l-loadcharge" value="${esc(existing?.loadCharge ?? '')}"></label>
+          <label>Charge (${esc(Units.label('weight'))}) <input type="number" step="any" class="l-loadcharge" value="${esc(Units.input('weight', existing?.loadCharge))}"></label>
           <label>Bullet <input class="l-loadbullet" value="${esc(existing?.loadBullet || '')}" placeholder="brand, weight, type"></label>
           <label>Primer <input class="l-loadprimer" value="${esc(existing?.loadPrimer || '')}"></label>
           <label>Brass (make) <input class="l-loadbrass" value="${esc(existing?.loadBrass || '')}"></label>
           <label>Headstamp <input class="l-loadheadstamp" value="${esc(existing?.loadHeadstamp || '')}" placeholder="e.g. LC 23"></label>
-          <label>COAL (in) <input type="number" step="any" class="l-loadcoal" value="${esc(existing?.loadCoal ?? '')}"></label>
-          <label>CBTO (in) <input type="number" step="any" class="l-loadcbto" value="${esc(existing?.loadCbto ?? '')}"></label>
+          <label>COAL (${esc(Units.label('length'))}) <input type="number" step="any" class="l-loadcoal" value="${esc(Units.input('length', existing?.loadCoal))}"></label>
+          <label>CBTO (${esc(Units.label('length'))}) <input type="number" step="any" class="l-loadcbto" value="${esc(Units.input('length', existing?.loadCbto))}"></label>
           <label>Notes for the label (crimp, case prep, etc.) <input class="l-loadother" value="${esc(existing?.loadOther || '')}"></label>
         </details>
         <label>Rounds loaded <input type="number" min="0" step="1" class="l-rounds" value="${esc(existing?.roundsLoaded ?? '')}"></label>
@@ -715,9 +718,10 @@ async function openLotForm(firearmId, existing) {
     obj.firearmId = overlay.querySelector('.l-firearm').value || null;
     const q = (c) => overlay.querySelector(c).value.trim();
     const n = (c) => { const v = overlay.querySelector(c).value; return v === '' ? null : parseFloat(v); };
-    obj.caliber = q('.l-caliber'); obj.loadPowder = q('.l-loadpowder'); obj.loadCharge = n('.l-loadcharge');
+    const nq = (c, quantity) => Units.read(quantity, overlay.querySelector(c).value);
+    obj.caliber = q('.l-caliber'); obj.loadPowder = q('.l-loadpowder'); obj.loadCharge = nq('.l-loadcharge', 'weight');
     obj.loadBullet = q('.l-loadbullet'); obj.loadPrimer = q('.l-loadprimer'); obj.loadBrass = q('.l-loadbrass');
-    obj.loadCoal = n('.l-loadcoal'); obj.loadCbto = n('.l-loadcbto'); obj.loadHeadstamp = q('.l-loadheadstamp'); obj.loadOther = q('.l-loadother');
+    obj.loadCoal = nq('.l-loadcoal', 'length'); obj.loadCbto = nq('.l-loadcbto', 'length'); obj.loadHeadstamp = q('.l-loadheadstamp'); obj.loadOther = q('.l-loadother');
     obj.roundsLoaded = n('.l-rounds'); obj.location = q('.l-location');
     obj.name = overlay.querySelector('.l-name').value.trim() || 'Unnamed Lot';
     obj.dateLoaded = overlay.querySelector('.l-date').value || null;
@@ -957,8 +961,8 @@ async function renderTestRun(id) {
     if (r.aboveMaxAck) flags.push('\u26a0 above published max');
     const card = el(`
       <a href="#/recipe/${r.id}" class="card step-card">
-        <div class="card-title">${r.isFavorite ? '\u2605 ' : ''}${type.xAxis.label.split(' (')[0]}: ${r.x ?? '—'}</div>
-        <div class="card-sub">${shots.length} shot${shots.length === 1 ? '' : 's'} ${vstats ? `\u00b7 avg ${fmt(vstats.avg)} fps \u00b7 SD ${fmt(vstats.sd)} \u00b7 ES ${vstats.es}` : ''}</div>
+        <div class="card-title">${r.isFavorite ? '\u2605 ' : ''}${esc(r.x == null ? xName(type) + ': —' : xText(type, r.x))}</div>
+        <div class="card-sub">${shots.length} shot${shots.length === 1 ? '' : 's'} ${vstats ? (() => { const sv = shownVelocityStats(shots); return `\u00b7 avg ${fmt(sv.avg)} ${Units.label('velocity')} \u00b7 SD ${fmt(sv.sd)} \u00b7 ES ${sv.es}`; })() : ''}</div>
         ${r.photo?.groupSize ? `<div class="card-sub">Group ES: ${r.photo.groupSize.extremeSpread} ${r.photo.unit}</div>` : ''}
         ${type.sharedTarget ? `<div class="card-sub">${r.sharedPoint ? 'Point marked on shared target' : 'No point marked yet'}</div>` : ''}
         ${flags.length ? `<div class="card-flags">${flags.join(' \u00b7 ')}</div>` : ''}
@@ -983,7 +987,7 @@ async function renderTestRun(id) {
     }
 
     if (type.sharedTarget && run.sharedPhoto?.imageDataUrl) {
-      const points = recipes.filter((r) => r.sharedPoint).map((r) => ({ ...r.sharedPoint, label: r.x }));
+      const points = recipes.filter((r) => r.sharedPoint).map((r) => ({ ...r.sharedPoint, label: String(Units.xShow(type, r.x)) }));
       if (points.length) {
         const compositeWrap = el('<div class="chart-wrap"><canvas></canvas></div>');
         body.appendChild(compositeWrap);
@@ -994,8 +998,9 @@ async function renderTestRun(id) {
     // Chart picker: several views of the same data, switchable with tabs (see js/charts.js).
     if (window.__chartPanel) window.__chartPanel.rlDestroy();
     window.__chartPanel = null;
-    const publishedPoints = recipes.filter((r) => r.publishedData?.velocity).map((r) => ({ x: r.x, y: r.publishedData.velocity }));
-    const chartPanel = Charts.mount({ run, type, stepData, publishedPoints });
+    // Charts get a copy converted to the units on screen; the analysis above ran on the stored values.
+    const publishedPoints = recipes.filter((r) => r.publishedData?.velocity).map((r) => ({ x: Units.xToChart(type, r.x), y: Units.show('velocity', r.publishedData.velocity) }));
+    const chartPanel = Charts.mount({ run, type, stepData: toShownStepData(stepData, type), publishedPoints });
     if (chartPanel) { body.appendChild(chartPanel); window.__chartPanel = chartPanel; }
   }
 
@@ -1012,8 +1017,8 @@ function renderPressureTimeline(recipes, type) {
   if (sorted.length < 2) return null;
   const cells = sorted.map((r) => {
     const hasSign = r.pressureSigns && (Object.entries(r.pressureSigns).some(([k, v]) => k !== 'other' && v) || r.pressureSigns.other);
-    return `<div class="pressure-cell ${hasSign ? 'flagged' : 'clear'}" title="${type.xAxis.label}: ${r.x}${hasSign ? ' \u2014 pressure sign noted' : ''}">
-      <span class="pressure-cell-x">${r.x}</span>
+    return `<div class="pressure-cell ${hasSign ? 'flagged' : 'clear'}" title="${esc(type.xAxis.label)}: ${esc(Units.xShow(type, r.x))}${hasSign ? ' \u2014 pressure sign noted' : ''}">
+      <span class="pressure-cell-x">${esc(Units.xShow(type, r.x))}</span>
     </div>`;
   }).join('');
   return el(`
@@ -1043,28 +1048,28 @@ function renderAnalysisDataTable(stepData, type, result) {
   let rowFor;
 
   if (type.analysis === 'velocityFlatSpot' || type.analysis === 'velocityVsTemp') {
-    headCols = [xLabel, 'Shots (n)', 'Avg (fps)', 'SD', 'ES', 'Min', 'Max'];
+    headCols = [xLabel, 'Shots (n)', `Avg (${Units.label('velocity')})`, 'SD', 'ES', 'Min', 'Max'];
     rowFor = (s) => {
-      const v = s.velocityStats;
-      return [s.x, v?.n ?? '—', v ? fmt(v.avg) : '—', v ? fmt(v.sd) : '—', v?.es ?? '—', v?.min ?? '—', v?.max ?? '—'];
+      const v = shownVelocityStats(s.shots);
+      return [Units.xShow(type, s.x), v?.n ?? '—', v ? fmt(v.avg) : '—', v ? fmt(v.sd) : '—', v?.es ?? '—', v?.min ?? '—', v?.max ?? '—'];
     };
   } else if (type.analysis === 'groupSizeVsX') {
     headCols = [xLabel, 'Shots', 'Extreme Spread', 'Mean Radius'];
     rowFor = (s) => {
       const g = s.groupSize;
-      return [s.x, g?.shotCount ?? '—', g?.extremeSpread ?? '—', g?.meanRadius ?? '—'];
+      return [Units.xShow(type, s.x), g?.shotCount ?? '—', g?.extremeSpread ?? '—', g?.meanRadius ?? '—'];
     };
   } else if (type.analysis === 'poiConvergence') {
     headCols = [xLabel, 'Point-of-impact centroid (calibrated units)'];
     rowFor = (s) => {
       const c = s.groupSize?.centroidUnits;
-      return [s.x, c ? `(${fmt(c.x, 3)}, ${fmt(c.y, 3)})` : '—'];
+      return [Units.xShow(type, s.x), c ? `(${fmt(c.x, 3)}, ${fmt(c.y, 3)})` : '—'];
     };
   } else if (type.analysis === 'clusterOnSharedTarget' || type.analysis === 'verticalDispersion') {
     headCols = [xLabel, 'Point on shared target (calibrated units)'];
     rowFor = (s) => {
       const p = s.unitPoint;
-      return [s.x, p ? `(${fmt(p.x, 3)}, ${fmt(p.y, 3)})` : '—'];
+      return [Units.xShow(type, s.x), p ? `(${fmt(p.x, 3)}, ${fmt(p.y, 3)})` : '—'];
     };
   } else {
     return null; // custom test type — no standard analysis to tabulate
@@ -1144,16 +1149,16 @@ async function stepDefaultsSection(run) {
       <label>Primer <input class="sd-primer" list="dl-sd-primer" value="${esc(d.primer || '')}"></label>
       <label>Bullet <input class="sd-bullet" list="dl-sd-bullet" value="${esc(d.bullet || '')}"></label>
       <label>Seating depth / CBTO note <input class="sd-seating" value="${esc(d.seatingDepthNote || '')}"></label>
-      <label>Temp (\u00b0F) <input type="number" class="sd-temp" value="${esc(d.envTemp ?? '')}"></label>
+      <label>Temp (${esc(Units.label('temp'))}) <input type="number" step="any" class="sd-temp" value="${esc(Units.input('temp', d.envTemp))}"></label>
       <label>Humidity (%) <input type="number" class="sd-hum" value="${esc(d.envHumidity ?? '')}"></label>
-      <label>Altitude (ft) <input type="number" class="sd-alt" value="${esc(d.envAltitude ?? '')}"></label>
+      <label>Altitude (${esc(Units.label('altitude'))}) <input type="number" step="any" class="sd-alt" value="${esc(Units.input('altitude', d.envAltitude))}"></label>
       <label>Chronograph model <input class="sd-chrono" value="${esc(d.chronoModel || '')}"></label>
       <h3>Published data defaults</h3>
       <label>Load from a saved source <select class="sd-source-pick">${sourceOptions}</select></label>
       <label>Source (manual/edition/site) <input class="sd-pd-source" value="${esc(pd.source || '')}"></label>
       <label>Data date/edition <input class="sd-pd-date" value="${esc(pd.editionDate || '')}"></label>
-      <label>Published test barrel length (in) <input type="number" step="any" class="sd-pd-barrel" value="${esc(pd.barrelLength ?? '')}"></label>
-      <label>Published max charge (gr) <input type="number" step="any" class="sd-pd-maxcharge" value="${esc(pd.maxCharge ?? '')}"></label>
+      <label>Published test barrel length (${esc(Units.label('length'))}) <input type="number" step="any" class="sd-pd-barrel" value="${esc(Units.input('length', pd.barrelLength))}"></label>
+      <label>Published max charge (${esc(Units.label('weight'))}) <input type="number" step="any" class="sd-pd-maxcharge" value="${esc(Units.input('weight', pd.maxCharge))}"></label>
       <label>Published pressure (CUP/PSI) <input class="sd-pd-pressure" value="${esc(pd.pressure || '')}"></label>
       <button class="btn small save-defaults">Save defaults</button>
       <button class="btn small ghost apply-all-defaults" title="Overwrite these fields on every step already in this test run">Apply to all existing steps</button>
@@ -1173,16 +1178,16 @@ async function stepDefaultsSection(run) {
       primer: form.querySelector('.sd-primer').value.trim(),
       bullet: form.querySelector('.sd-bullet').value.trim(),
       seatingDepthNote: form.querySelector('.sd-seating').value.trim(),
-      envTemp: parseFloat(form.querySelector('.sd-temp').value) || null,
+      envTemp: Units.read('temp', form.querySelector('.sd-temp').value),
       envHumidity: parseFloat(form.querySelector('.sd-hum').value) || null,
-      envAltitude: parseFloat(form.querySelector('.sd-alt').value) || null,
+      envAltitude: Units.read('altitude', form.querySelector('.sd-alt').value),
       chronoModel: form.querySelector('.sd-chrono').value.trim(),
     };
     run.publishedDefaults = {
       source: form.querySelector('.sd-pd-source').value.trim(),
       editionDate: form.querySelector('.sd-pd-date').value.trim(),
-      barrelLength: parseFloat(form.querySelector('.sd-pd-barrel').value) || null,
-      maxCharge: parseFloat(form.querySelector('.sd-pd-maxcharge').value) || null,
+      barrelLength: Units.read('length', form.querySelector('.sd-pd-barrel').value) || null,
+      maxCharge: Units.read('weight', form.querySelector('.sd-pd-maxcharge').value) || null,
       pressure: form.querySelector('.sd-pd-pressure').value.trim(),
     };
     await DB.put('testRuns', run);
@@ -1216,7 +1221,7 @@ function openLadderGeneratorForm(run) {
       <div class="modal">
         <h3>Generate Ladder</h3>
         <p class="blurb">Creates one step for every value from start to end, at the given increment. Existing steps at the same value are left alone.</p>
-        <label>Start (${type.xAxis.label}) <input type="number" step="any" class="lg-start"></label>
+        <label>Start (${esc(type.xAxis.label)}) <input type="number" step="any" class="lg-start"></label>
         <label>End (${type.xAxis.label}) <input type="number" step="any" class="lg-end"></label>
         <label>Increment <input type="number" step="any" class="lg-step" value="0.5"></label>
         <p class="lg-preview ga-muted"></p>
@@ -1253,7 +1258,7 @@ function openLadderGeneratorForm(run) {
   updatePreview();
   overlay.querySelector('.cancel').addEventListener('click', () => overlay.remove());
   overlay.querySelector('.save').addEventListener('click', async () => {
-    const values = computeValues();
+    const values = computeValues().map((v) => Units.xRead(type, v));
     if (!values.length) return;
     const existing = await DB.getWhere('recipes', 'testRunId', run.id);
     const existingX = new Set(existing.map((r) => r.x));
@@ -1303,7 +1308,7 @@ async function openRecipeForm(testRunId, testType, existing, run) {
     <div class="modal-overlay">
       <div class="modal">
         <h3>${existing ? 'Edit' : 'Add'} Step</h3>
-        <label>${type.xAxis.label} <input type="number" step="any" class="r-x" value="${esc(existing?.x ?? '')}"></label>
+        <label>${esc(type.xAxis.label)} <input type="number" step="any" class="r-x" value="${esc(Units.xInput(type, existing?.x))}"></label>
         <label>Primer <input class="r-primer" list="dl-recipe-primer" value="${esc(existing?.primer ?? d.primer ?? '')}"></label>
         <label>Bullet <input class="r-bullet" list="dl-recipe-bullet" value="${esc(existing?.bullet ?? d.bullet ?? '')}"></label>
         <label>Seating depth / CBTO note <input class="r-seating" value="${esc(existing?.seatingDepthNote ?? d.seatingDepthNote ?? '')}"></label>
@@ -1320,7 +1325,7 @@ async function openRecipeForm(testRunId, testType, existing, run) {
   wireModalKeyboard(overlay);
   overlay.querySelector('.cancel').addEventListener('click', () => overlay.remove());
   overlay.querySelector('.save').addEventListener('click', async () => {
-    const xVal = parseFloat(overlay.querySelector('.r-x').value);
+    const xVal = Units.xRead(type, overlay.querySelector('.r-x').value);
     const obj = existing || (run ? seedNewRecipe(run, xVal) : { id: DB.uid(), testRunId, pressureSigns: {}, publishedData: {} });
     obj.x = xVal;
     obj.primer = overlay.querySelector('.r-primer').value.trim();
@@ -1373,9 +1378,9 @@ async function renderRecipe(id) {
   const navRow = el('<div class="step-nav"></div>');
   if (myIdx > 0) navRow.appendChild(el(`<a id="nav-prev-step" class="btn small ghost" href="#/recipe/${sibs[myIdx - 1].id}" title="Shortcut: [">\u25c2 Previous (${esc(sibs[myIdx - 1].x)})</a>`));
   navRow.appendChild(el(`<span class="ga-muted">Step ${myIdx + 1} of ${sibs.length}</span>`));
-  if (myIdx < sibs.length - 1) navRow.appendChild(el(`<a id="nav-next-step" class="btn small primary" href="#/recipe/${sibs[myIdx + 1].id}" title="Shortcut: ]">Next (${esc(sibs[myIdx + 1].x)}) \u25b8</a>`));
+  if (myIdx < sibs.length - 1) navRow.appendChild(el(`<a id="nav-next-step" class="btn small primary" href="#/recipe/${sibs[myIdx + 1].id}" title="Shortcut: ]">Next (${esc(Units.xShow(type, sibs[myIdx + 1].x))}) \u25b8</a>`));
   body.appendChild(navRow);
-  body.appendChild(el(`<p class="meta-line">${type.xAxis.label}: <strong>${recipe.x}</strong> ${esc(recipe.primer ? '\u00b7 Primer: ' + recipe.primer : '')} ${esc(recipe.bullet ? '\u00b7 Bullet: ' + recipe.bullet : '')}</p>`));
+  body.appendChild(el(`<p class="meta-line">${esc(xName(type))}: <strong>${esc(xText(type, recipe.x).slice(xName(type).length + 2))}</strong> ${esc(recipe.primer ? '\u00b7 Primer: ' + recipe.primer : '')} ${esc(recipe.bullet ? '\u00b7 Bullet: ' + recipe.bullet : '')}</p>`));
 
   // Pressure signs (mandatory-feeling section, always visible)
   body.appendChild(el('<h2>Pressure Signs</h2>'));
@@ -1403,7 +1408,7 @@ async function renderRecipe(id) {
 
   if (isStaleRender(__rid)) return;
   mainShell(
-    `${type.xAxis.label.split(' (')[0]}: ${recipe.x}`,
+    xText(type, recipe.x),
     `${firearmCrumb(lot, firearm)} / <a href="#/lot/${run?.lotId}">${esc(lot?.name || 'Lot')}</a> / <a href="#/testrun/${recipe.testRunId}">${esc(run?.name || type.label)}</a>`,
     body
   );
@@ -1443,10 +1448,10 @@ function publishedDataSection(recipe) {
     <div class="pd-form">
       <label>Source (manual/edition/site) <input class="pd-source" value="${esc(pd.source || '')}" placeholder="e.g. Hornady 10th Ed."></label>
       <label>Data date/edition <input class="pd-date" value="${esc(pd.editionDate || '')}" placeholder="e.g. 2023"></label>
-      <label>Published charge weight (gr) <input type="number" step="any" class="pd-charge" value="${esc(pd.charge ?? '')}"></label>
-      <label>Published max charge (gr) <input type="number" step="any" class="pd-maxcharge" value="${esc(pd.maxCharge ?? '')}"></label>
-      <label>Published velocity (fps) <input type="number" step="any" class="pd-velocity" value="${esc(pd.velocity ?? '')}"></label>
-      <label>Published test barrel length (in) <input type="number" step="any" class="pd-barrel" value="${esc(pd.barrelLength ?? '')}"></label>
+      <label>Published charge weight (${esc(Units.label('weight'))}) <input type="number" step="any" class="pd-charge" value="${esc(Units.input('weight', pd.charge))}"></label>
+      <label>Published max charge (${esc(Units.label('weight'))}) <input type="number" step="any" class="pd-maxcharge" value="${esc(Units.input('weight', pd.maxCharge))}"></label>
+      <label>Published velocity (${esc(Units.label('velocity'))}) <input type="number" step="any" class="pd-velocity" value="${esc(Units.input('velocity', pd.velocity))}"></label>
+      <label>Published test barrel length (${esc(Units.label('length'))}) <input type="number" step="any" class="pd-barrel" value="${esc(Units.input('length', pd.barrelLength))}"></label>
       <label>Published pressure (CUP/PSI) <input class="pd-pressure" value="${esc(pd.pressure || '')}"></label>
       <label>Published primer <input class="pd-primer" value="${esc(pd.primer || '')}" placeholder="what the manual specifies"></label>
       <label>Published bullet <input class="pd-bullet" value="${esc(pd.bullet || '')}" placeholder="what the manual specifies"></label>
@@ -1460,10 +1465,10 @@ function publishedDataSection(recipe) {
   saveBtn.addEventListener('click', async () => {
     pd.source = form.querySelector('.pd-source').value.trim();
     pd.editionDate = form.querySelector('.pd-date').value.trim();
-    pd.charge = parseFloat(form.querySelector('.pd-charge').value) || null;
-    pd.maxCharge = parseFloat(form.querySelector('.pd-maxcharge').value) || null;
-    pd.velocity = parseFloat(form.querySelector('.pd-velocity').value) || null;
-    pd.barrelLength = parseFloat(form.querySelector('.pd-barrel').value) || null;
+    pd.charge = Units.read('weight', form.querySelector('.pd-charge').value) || null;
+    pd.maxCharge = Units.read('weight', form.querySelector('.pd-maxcharge').value) || null;
+    pd.velocity = Units.read('velocity', form.querySelector('.pd-velocity').value) || null;
+    pd.barrelLength = Units.read('length', form.querySelector('.pd-barrel').value) || null;
     pd.pressure = form.querySelector('.pd-pressure').value.trim();
     pd.primer = form.querySelector('.pd-primer').value.trim();
     pd.bullet = form.querySelector('.pd-bullet').value.trim();
@@ -1486,7 +1491,7 @@ function publishedDataSection(recipe) {
     if (pd.maxCharge && recipe.x > pd.maxCharge && !recipe.aboveMaxAck) {
       const warn = el(`
         <div class="max-warning">
-          <p>\u26a0 This step's charge (${recipe.x} gr) is above the published max charge you entered (${pd.maxCharge} gr).</p>
+          <p>\u26a0 This step's charge (${Units.text('weight', recipe.x)}) is above the published max charge you entered (${Units.text('weight', pd.maxCharge)}).</p>
           <label class="checkbox-row"><input type="checkbox" class="ack-max"> I acknowledge this is outside published data and understand the added risk.</label>
         </div>`);
       warn.querySelector('.ack-max').addEventListener('change', async (e) => {
@@ -1503,7 +1508,7 @@ function publishedDataSection(recipe) {
       compareBox.appendChild(el(`
         <table class="compare-table">
           <tr><th></th><th>Actual</th><th>Published</th><th>Delta</th></tr>
-          <tr><td>Velocity (fps)</td><td>${fmt(vstats.avg)}</td><td>${pd.velocity}</td><td>${delta >= 0 ? '+' : ''}${fmt(delta)} (${pct >= 0 ? '+' : ''}${fmt(pct)}%)</td></tr>
+          <tr><td>Velocity (${Units.label('velocity')})</td><td>${fmt(Units.toDisplay('velocity', vstats.avg))}</td><td>${Units.show('velocity', pd.velocity)}</td><td>${delta >= 0 ? '+' : ''}${fmt(Units.deltaToDisplay('velocity', delta))} (${pct >= 0 ? '+' : ''}${fmt(pct)}%)</td></tr>
         </table>
         ${Math.abs(pct) > 5 ? '<p class="pct-flag">This is more than 5% off published velocity — double check chronograph setup, and treat this as a prompt to look more closely at pressure signs, not as a pressure measurement.</p>' : ''}
         ${barrelNote}
@@ -1523,10 +1528,15 @@ async function parseChronoCSV(file) {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length === 0) return [];
   const headerCells = lines[0].split(',').map((c) => c.trim().toLowerCase().replace(/["']/g, ''));
-  let velCol = headerCells.findIndex((c) => /velocity|speed|fps|m\/s/.test(c));
+  let velCol = headerCells.findIndex((c) => /velocity|speed|fps|m\/s|mps|ft\/s/.test(c));
   let dataLines = lines;
+  // If the header names the unit, believe it. Otherwise the numbers are taken to be in the unit shown on screen.
+  let unitHint = null;
   if (velCol !== -1) {
     dataLines = lines.slice(1);
+    const h = headerCells[velCol];
+    if (/m\/s|mps|metre|meter/.test(h)) unitHint = 'mps';
+    else if (/fps|ft\/s|feet/.test(h)) unitHint = 'fps';
   } else {
     velCol = 0;
   }
@@ -1534,7 +1544,7 @@ async function parseChronoCSV(file) {
   for (const line of dataLines) {
     const cells = line.split(',').map((c) => c.trim().replace(/["']/g, ''));
     const num = parseFloat(cells[velCol]);
-    if (!Number.isNaN(num) && num > 0) values.push(num);
+    if (!Number.isNaN(num) && num > 0) values.push(Units.storedVelocity(num, unitHint));
   }
   return values;
 }
@@ -1557,7 +1567,7 @@ async function velocitySection(recipe, shots, type) {
 
   function renderStats() {
     statsBox.innerHTML = '';
-    const s = Stats.velocityStats(shots);
+    const s = shownVelocityStats(shots);
     if (!s) {
       statsBox.appendChild(el('<p class="ga-muted">No velocity data yet.</p>'));
       return;
@@ -1566,7 +1576,7 @@ async function velocitySection(recipe, shots, type) {
     statsBox.appendChild(el(`
       <div class="ga-stats">
         <span>n = <strong>${s.n}</strong></span>
-        <span>Avg <strong>${fmt(s.avg)}</strong> fps</span>
+        <span>Avg <strong>${fmt(s.avg)}</strong> ${esc(Units.label('velocity'))}</span>
         <span>SD <strong>${fmt(s.sd)}</strong></span>
         <span>ES <strong>${s.es}</strong></span>
         <span>Min ${s.min} / Max ${s.max}</span>
@@ -1582,15 +1592,15 @@ async function velocitySection(recipe, shots, type) {
       const row = el(`
         <div class="shot-row ${s.excluded ? 'excluded' : ''}">
           <span class="shot-idx">#${i + 1}</span>
-          <input type="number" step="any" class="shot-v${suspects[i] ? ' suspect' : ''}" value="${esc(s.velocity ?? '')}" placeholder="fps" title="${esc(suspects[i] || '')}">
+          <input type="number" step="any" class="shot-v${suspects[i] ? ' suspect' : ''}" value="${esc(Units.input('velocity', s.velocity))}" placeholder="${esc(Units.label('velocity'))}" title="${esc(suspects[i] || '')}">
           <input class="shot-note" tabindex="-1" value="${esc(s.note || '')}" placeholder="note (e.g. called flier)">
           <label class="excl-label"><input type="checkbox" tabindex="-1" class="shot-excl" ${s.excluded ? 'checked' : ''}> exclude</label>
           <button class="btn small ghost del-shot" tabindex="-1" title="Delete this shot">\u2715</button>
         </div>`);
       const vInput = row.querySelector('.shot-v');
       vInput.addEventListener('change', async (e) => {
-        let v = e.target.value === '' ? null : parseFloat(e.target.value);
-        if (v !== null && (!isFinite(v) || v <= 0)) { v = null; e.target.value = ''; toast('Velocity must be a positive number.', { kind: 'warn', ms: 3000 }); }
+        let v = Units.read('velocity', e.target.value);
+        if (e.target.value !== '' && (v === null || v <= 0)) { v = null; e.target.value = ''; toast('Velocity must be a positive number.', { kind: 'warn', ms: 3000 }); }
         s.velocity = v; await DB.put('shots', s); renderStats();
         const sus = suspectVelocities(shots.map((x) => (x.excluded ? null : x.velocity)));
         list.querySelectorAll('.shot-v').forEach((inp, k) => { inp.classList.toggle('suspect', !!sus[k]); inp.title = sus[k] || ''; });
@@ -1598,8 +1608,9 @@ async function velocitySection(recipe, shots, type) {
       vInput.addEventListener('keydown', async (e) => {
         if (e.key !== 'Enter') return;
         e.preventDefault();
-        if (e.target.value !== '' && String(s.velocity) !== String(parseFloat(e.target.value))) {
-          s.velocity = parseFloat(e.target.value); await DB.put('shots', s); renderStats();
+        const typed = Units.read('velocity', e.target.value);
+        if (typed !== null && s.velocity !== typed) {
+          s.velocity = typed; await DB.put('shots', s); renderStats();
         }
         if (i < shots.length - 1) { const n = list.querySelectorAll('.shot-v')[i + 1]; n.focus(); n.select(); }
         else if (e.target.value !== '') await addShot(true);
@@ -1659,7 +1670,7 @@ async function velocitySection(recipe, shots, type) {
   const bulkWrap = el(`
     <div class="bulk-paste">
       <label>Paste velocities (space, comma, or newline separated)
-        <textarea class="bulk-input" placeholder="e.g. 2705 2711 2698 2702 2709" rows="2"></textarea>
+        <textarea class="bulk-input" placeholder="e.g. ${[2705, 2711, 2698, 2702, 2709].map((v) => Units.show('velocity', v)).join(' ')}" rows="2"></textarea>
       </label>
       <button class="btn small ghost apply-bulk">Apply</button>
       <div class="csv-import-row">
@@ -1691,15 +1702,18 @@ async function velocitySection(recipe, shots, type) {
   const env = el(`
     <div class="env-box">
       <h3>Conditions for this string</h3>
-      <label>Temp (\u00b0F) <input type="number" class="env-temp" value="${esc(recipe.envTemp ?? '')}"></label>
+      <label>Temp (${esc(Units.label('temp'))}) <input type="number" step="any" class="env-temp" value="${esc(Units.input('temp', recipe.envTemp))}"></label>
       <label>Humidity (%) <input type="number" class="env-hum" value="${esc(recipe.envHumidity ?? '')}"></label>
-      <label>Altitude (ft) <input type="number" class="env-alt" value="${esc(recipe.envAltitude ?? '')}"></label>
+      <label>Altitude (${esc(Units.label('altitude'))}) <input type="number" step="any" class="env-alt" value="${esc(Units.input('altitude', recipe.envAltitude))}"></label>
       <label>Chronograph model <input class="env-chrono" value="${esc(recipe.chronoModel ?? '')}"></label>
     </div>`);
   ['temp', 'hum', 'alt', 'chrono'].forEach((f) => {
     const map = { temp: 'envTemp', hum: 'envHumidity', alt: 'envAltitude', chrono: 'chronoModel' };
     env.querySelector(`.env-${f}`).addEventListener('change', async (e) => {
-      recipe[map[f]] = f === 'chrono' ? e.target.value.trim() : (e.target.value === '' ? null : parseFloat(e.target.value));
+      recipe[map[f]] = f === 'chrono' ? e.target.value.trim()
+        : f === 'temp' ? Units.read('temp', e.target.value)
+        : f === 'alt' ? Units.read('altitude', e.target.value)
+        : (e.target.value === '' ? null : parseFloat(e.target.value));
       await DB.put('recipes', recipe);
     });
   });
@@ -1715,12 +1729,12 @@ async function sharedPointSection(recipe, run) {
     return wrap;
   }
   const otherRecipes = (await DB.getWhere('recipes', 'testRunId', run.id)).filter((r) => r.id !== recipe.id && r.sharedPoint);
-  const otherPoints = otherRecipes.map((r) => ({ ...r.sharedPoint, label: r.x }));
+  const otherPoints = otherRecipes.map((r) => ({ ...r.sharedPoint, label: String(Units.xShow(TEST_TYPES[run.testType], r.x)) }));
   const editorContainer = el('<div class="editor-container"></div>');
   wrap.appendChild(editorContainer);
   GroupAnalysis.createPointPicker(editorContainer, {
     sharedPhoto: run.sharedPhoto,
-    myLabel: recipe.x,
+    myLabel: String(Units.xShow(TEST_TYPES[run.testType], recipe.x)),
     myPoint: recipe.sharedPoint || null,
     otherPoints,
     onChange: async (point) => {
@@ -1897,11 +1911,11 @@ async function renderComparePane() {
       for (const r of recipes) {
         const shots = await DB.getWhere('shots', 'recipeId', r.id);
         const vstats = Stats.velocityStats(shots);
-        if (vstats) points.push({ x: r.x, y: vstats.avg });
+        if (vstats) points.push({ x: Units.xToChart(type, r.x), y: Units.show('velocity', vstats.avg) });
       }
       datasets.push({ label: `${esc(run.name || type.label)}`, data: points, borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], tension: 0.15 });
       const avgOfAvgs = points.length ? points.reduce((a, p) => a + p.y, 0) / points.length : null;
-      summaryRows.push([run.name || type.label, type.label, points.length, avgOfAvgs != null ? fmt(avgOfAvgs) : '\u2014']);
+      summaryRows.push([run.name || type.label, type.label, points.length, avgOfAvgs != null ? fmt(avgOfAvgs) + ' ' + Units.label('velocity') : '\u2014']);
     }
 
     const table = el(`
@@ -1917,16 +1931,17 @@ async function renderComparePane() {
       const chartWrap = el('<div class="chart-wrap"><canvas></canvas></div>');
       resultEl.appendChild(chartWrap);
       if (chartInstance) chartInstance.destroy();
+      const ct = chartTheme();
       chartInstance = makeChart(chartWrap.querySelector('canvas'), {
         type: 'line',
         data: { datasets },
         options: {
           parsing: false,
           scales: {
-            x: { type: 'linear', title: { display: true, text: 'x-axis (see each run\u2019s own units)', color: '#c9c4b6' }, ticks: { color: '#c9c4b6' }, grid: { color: '#3a3a35' } },
-            y: { title: { display: true, text: 'Velocity (fps)', color: '#c9c4b6' }, ticks: { color: '#c9c4b6' }, grid: { color: '#3a3a35' } },
+            x: { type: 'linear', ...chartAxis(ct, 'x-axis (see each run\u2019s own units)') },
+            y: chartAxis(ct, `Velocity (${Units.label('velocity')})`),
           },
-          plugins: { legend: { labels: { color: '#e8e4da' } } },
+          plugins: { legend: { labels: { color: ct.text } } },
         },
       });
     }
@@ -1972,10 +1987,10 @@ async function buildTestRunCsvRows(run, lot, firearm) {
   recipes.sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
   const header = [
     'Firearm', 'Lot', 'Test Run', 'Test Type', type.xAxis.label, 'Primer', 'Bullet', 'Seating Note',
-    'Temp (F)', 'Humidity (%)', 'Altitude (ft)', 'Chrono Model',
-    'Shot #', 'Velocity (fps)', 'Excluded', 'Shot Note',
+    `Temp (${Units.label('temp')})`, 'Humidity (%)', `Altitude (${Units.label('altitude')})`, 'Chrono Model',
+    'Shot #', `Velocity (${Units.label('velocity')})`, 'Excluded', 'Shot Note',
     'Group Extreme Spread', 'Group Mean Radius', 'Group Unit',
-    'Published Source', 'Published Velocity', 'Published Charge', 'Published Max Charge',
+    'Published Source', `Published Velocity (${Units.label('velocity')})`, `Published Charge (${Units.label('weight')})`, `Published Max Charge (${Units.label('weight')})`,
     'Pressure Signs Noted',
   ];
   const rows = [header];
@@ -1984,17 +1999,17 @@ async function buildTestRunCsvRows(run, lot, firearm) {
     shots.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const pressureFlags = Object.entries(r.pressureSigns || {}).filter(([k, v]) => k !== 'other' && v).map(([k]) => k).join('; ') || (r.pressureSigns?.other || '');
     const base = [
-      firearm?.name || '', lot?.name || '', run.name || type.label, type.label, r.x,
+      firearm?.name || '', lot?.name || '', run.name || type.label, type.label, Units.xShow(type, r.x),
       r.primer || '', r.bullet || '', r.seatingDepthNote || '',
-      r.envTemp ?? '', r.envHumidity ?? '', r.envAltitude ?? '', r.chronoModel || '',
+      Units.show('temp', r.envTemp) ?? '', r.envHumidity ?? '', Units.show('altitude', r.envAltitude) ?? '', r.chronoModel || '',
     ];
     const groupCells = [r.photo?.groupSize?.extremeSpread ?? '', r.photo?.groupSize?.meanRadius ?? '', r.photo?.unit || ''];
-    const pubCells = [r.publishedData?.source || '', r.publishedData?.velocity ?? '', r.publishedData?.charge ?? '', r.publishedData?.maxCharge ?? ''];
+    const pubCells = [r.publishedData?.source || '', Units.show('velocity', r.publishedData?.velocity) ?? '', Units.show('weight', r.publishedData?.charge) ?? '', Units.show('weight', r.publishedData?.maxCharge) ?? ''];
     if (shots.length === 0) {
       rows.push([...base, '', '', '', '', ...groupCells, ...pubCells, pressureFlags]);
     } else {
       shots.forEach((s, i) => {
-        rows.push([...base, i + 1, s.velocity ?? '', s.excluded ? 'yes' : '', s.note || '', ...groupCells, ...pubCells, pressureFlags]);
+        rows.push([...base, i + 1, Units.show('velocity', s.velocity) ?? '', s.excluded ? 'yes' : '', s.note || '', ...groupCells, ...pubCells, pressureFlags]);
       });
     }
   }
@@ -2021,4 +2036,4 @@ async function exportLotCsv(lot, firearm) {
 }
 
 buildSkeleton();
-startApp();
+syncUnitsFromServer().finally(startApp);

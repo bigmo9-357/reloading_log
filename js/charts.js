@@ -133,6 +133,10 @@ const OFFERED = {
 Charts.views = (testKey) => (OFFERED[testKey] || OFFERED.custom).map((k) => VIEWS.find((v) => v.key === k));
 
 // ---------------------------------------------------------------- drawing (browser only)
+// The step data handed to the charts is already in the user's chosen units (see units.js), so only the words change here.
+const _chUnits = () => (typeof Units !== 'undefined' ? Units : require('./units.js'));
+const VU = () => _chUnits().label('velocity');
+const TU = () => _chUnits().label('temp');
 function theme() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
@@ -171,7 +175,7 @@ const BUILD = {
     const mode = opts.spread || 'sd';
     const whisk = pts.map((p) => (mode === 'es' ? { lo: p.min, hi: p.max } : { lo: p.avg - p.sd, hi: p.avg + p.sd }));
     const lows = whisk.map((w) => w.lo), highs = whisk.map((w) => w.hi);
-    const datasets = [{ label: 'Average velocity (fps)', data: pts.map((p) => ({ x: p.x, y: p.avg })), borderColor: t.brass, backgroundColor: t.brass, tension: 0, pointRadius: 4, rlWhiskers: whisk, rlWhiskerColor: t.dim }];
+    const datasets = [{ label: `Average velocity (${VU()})`, data: pts.map((p) => ({ x: p.x, y: p.avg })), borderColor: t.brass, backgroundColor: t.brass, tension: 0, pointRadius: 4, rlWhiskers: whisk, rlWhiskerColor: t.dim }];
     if (ctx.publishedPoints && ctx.publishedPoints.length) datasets.push({ label: 'Published velocity', data: ctx.publishedPoints, borderColor: t.sage, backgroundColor: t.sage, borderDash: [6, 4], tension: 0 });
     const allLo = Math.min(...lows, ...(ctx.publishedPoints || []).map((p) => p.y)), allHi = Math.max(...highs, ...(ctx.publishedPoints || []).map((p) => p.y));
     return {
@@ -179,8 +183,8 @@ const BUILD = {
         type: 'line', data: { datasets }, plugins: [whiskerPlugin],
         options: baseOptions(t, {
           x: axis(t, ctx.type.xAxis.label, { type: 'linear' }),
-          y: axis(t, 'Velocity (fps)', { afterDataLimits(s) { const pad = Math.max(2, (allHi - allLo) * 0.08); s.min = Math.min(s.min, allLo - pad); s.max = Math.max(s.max, allHi + pad); } }),
-        }, { parsing: false, plugins: { tooltip: { callbacks: { afterBody: (items) => { const p = pts[items[0].dataIndex]; return p ? [`n = ${p.n}`, `SD ${p.sd} fps · ES ${p.es} fps`, `min ${p.min} · max ${p.max}`] : []; } } } } }),
+          y: axis(t, `Velocity (${VU()})`, { afterDataLimits(s) { const pad = Math.max(_chUnits().deltaToDisplay('velocity', 2), (allHi - allLo) * 0.08); s.min = Math.min(s.min, allLo - pad); s.max = Math.max(s.max, allHi + pad); } }),
+        }, { parsing: false, plugins: { tooltip: { callbacks: { afterBody: (items) => { const p = pts[items[0].dataIndex]; return p ? [`n = ${p.n}`, `SD ${p.sd} ${VU()} · ES ${p.es} ${VU()}`, `min ${p.min} · max ${p.max}`] : []; } } } } }),
       },
       caption: `Each point is a step’s average velocity; the whiskers show ${mode === 'es' ? 'its lowest to highest shot (ES)' : 'one standard deviation either side of it'}. Steps with only one shot have no SD. Compare the whisker length to the gap between steps before reading anything into a flat stretch.`,
     };
@@ -193,8 +197,8 @@ const BUILD = {
     return {
       config: {
         type: 'bar',
-        data: { labels: d.map((p) => `${p.from}→${p.to}`), datasets: [{ label: `Change in average velocity (fps per ${unit})`, data: d.map((p) => p.slope), backgroundColor: t.brass }] },
-        options: baseOptions(t, { x: axis(t, 'Between steps'), y: axis(t, `fps per ${unit}`) }, { plugins: { tooltip: { callbacks: { afterLabel: (i) => `${d[i.dataIndex].dv} fps between the two steps` } } } }),
+        data: { labels: d.map((p) => `${p.from}→${p.to}`), datasets: [{ label: `Change in average velocity (${VU()} per ${unit})`, data: d.map((p) => p.slope), backgroundColor: t.brass }] },
+        options: baseOptions(t, { x: axis(t, 'Between steps'), y: axis(t, `${VU()} per ${unit}`) }, { plugins: { tooltip: { callbacks: { afterLabel: (i) => `${d[i.dataIndex].dv} ${VU()} between the two steps` } } } }),
       },
       caption: 'How much the average velocity moves from one step to the next, per unit of the test variable. Bars near zero mark stretches where velocity barely changed. Single-shot steps make this noisy.',
     };
@@ -208,7 +212,7 @@ const BUILD = {
     const lo = stats.avg - stats.sd, hi = stats.avg + stats.sd;
     const datasets = [
       { label: '−1 SD', data: [{ x: 1, y: lo }, { x: n, y: lo }], borderColor: 'transparent', pointRadius: 0, fill: false, showLine: true },
-      { label: `Average ± 1 SD (${stats.avg} ± ${stats.sd} fps)`, data: [{ x: 1, y: hi }, { x: n, y: hi }], borderColor: 'transparent', pointRadius: 0, fill: '-1', showLine: true, backgroundColor: t.sage + '55' },
+      { label: `Average ± 1 SD (${stats.avg} ± ${stats.sd} ${VU()})`, data: [{ x: 1, y: hi }, { x: n, y: hi }], borderColor: 'transparent', pointRadius: 0, fill: '-1', showLine: true, backgroundColor: t.sage + '55' },
       { label: 'Average', data: [{ x: 1, y: stats.avg }, { x: n, y: stats.avg }], borderColor: t.sage, borderDash: [6, 4], pointRadius: 0, showLine: true },
       { label: 'Shots', data: points.filter((p) => !p.excluded).map((p) => ({ x: p.n, y: p.v })), borderColor: t.brass, backgroundColor: t.brass, showLine: true, borderWidth: 1, pointRadius: 5 },
     ];
@@ -217,11 +221,11 @@ const BUILD = {
     return {
       config: {
         type: 'scatter', data: { datasets },
-        options: baseOptions(t, { x: axis(t, 'Shot number', { type: 'linear', min: 0.5, max: n + 0.5, ticks: { color: t.dim, stepSize: 1, precision: 0 } }), y: axis(t, 'Velocity (fps)', { min: Math.floor(Math.min(vmin, lo) - 3), max: Math.ceil(Math.max(vmax, hi) + 3) }) }, {
+        options: baseOptions(t, { x: axis(t, 'Shot number', { type: 'linear', min: 0.5, max: n + 0.5, ticks: { color: t.dim, stepSize: 1, precision: 0 } }), y: axis(t, `Velocity (${VU()})`, { min: Math.floor(Math.min(vmin, lo) - _chUnits().deltaToDisplay('velocity', 3)), max: Math.ceil(Math.max(vmax, hi) + _chUnits().deltaToDisplay('velocity', 3)) }) }, {
           plugins: { legend: { labels: { color: t.text, filter: (i) => i.text !== '−1 SD' } } },
         }),
       },
-      caption: `${n} shots at ${ctx.type.xAxis.label.split(' (')[0]} ${s.x}, in firing order. The band is one standard deviation around the average (n = ${stats.n}, SD ${stats.sd}, ES ${stats.es} fps). A steady climb or drop across the string shows up here and is hidden in an average.`,
+      caption: `${n} shots at ${ctx.type.xAxis.label.split(' (')[0]} ${s.x}, in firing order. The band is one standard deviation around the average (n = ${stats.n}, SD ${stats.sd}, ES ${stats.es} ${VU()}). A steady climb or drop across the string shows up here and is hidden in an average.`,
     };
   },
 
@@ -231,8 +235,8 @@ const BUILD = {
     const rows = C.runningES(C.shotSeries(s.shots).points);
     return {
       config: {
-        type: 'line', data: { datasets: [{ label: 'Extreme spread so far (fps)', data: rows.map((r) => ({ x: r.k, y: r.es })), borderColor: t.copper, backgroundColor: t.copper, stepped: true, pointRadius: 4 }] },
-        options: baseOptions(t, { x: axis(t, 'Shots fired', { type: 'linear', ticks: { color: t.dim, stepSize: 1, precision: 0 } }), y: axis(t, 'ES (fps)', { beginAtZero: true }) }, { parsing: false }),
+        type: 'line', data: { datasets: [{ label: `Extreme spread so far (${VU()})`, data: rows.map((r) => ({ x: r.k, y: r.es })), borderColor: t.copper, backgroundColor: t.copper, stepped: true, pointRadius: 4 }] },
+        options: baseOptions(t, { x: axis(t, 'Shots fired', { type: 'linear', ticks: { color: t.dim, stepSize: 1, precision: 0 } }), y: axis(t, `ES (${VU()})`, { beginAtZero: true }) }, { parsing: false }),
       },
       caption: `The extreme spread of the first 2, 3, 4… shots at ${ctx.type.xAxis.label.split(' (')[0]} ${s.x}. ES can only grow as shots are added, so a short string understates it. This shows how much the number moved as the string got longer.`,
     };
@@ -243,7 +247,7 @@ const BUILD = {
     const rows = C.groupRows(ctx.stepData);
     const hasV = rows.some((r) => r.v != null);
     const datasets = [{ type: 'bar', label: 'Group extreme spread', data: rows.map((r) => r.es), backgroundColor: t.brass, yAxisID: 'y' }];
-    if (hasV) datasets.push({ type: 'line', label: 'Average velocity (fps)', data: rows.map((r) => r.v), borderColor: t.sage, backgroundColor: t.sage, yAxisID: 'y1', spanGaps: true, pointRadius: 4 });
+    if (hasV) datasets.push({ type: 'line', label: `Average velocity (${VU()})`, data: rows.map((r) => r.v), borderColor: t.sage, backgroundColor: t.sage, yAxisID: 'y1', spanGaps: true, pointRadius: 4 });
     const unit = ctx.stepData.find((s) => s.unit)?.unit || '';
     return {
       config: {
@@ -251,7 +255,7 @@ const BUILD = {
         options: baseOptions(t, {
           x: axis(t, ctx.type.xAxis.label),
           y: axis(t, `Group extreme spread${unit ? ' (' + unit + ')' : ''}`, { beginAtZero: true, position: 'left' }),
-          ...(hasV ? { y1: { ...axis(t, 'Velocity (fps)'), position: 'right', grid: { drawOnChartArea: false, color: t.line } } } : {}),
+          ...(hasV ? { y1: { ...axis(t, `Velocity (${VU()})`), position: 'right', grid: { drawOnChartArea: false, color: t.line } } } : {}),
         }, { plugins: { tooltip: { callbacks: { afterLabel: (i) => (i.datasetIndex === 0 ? `${rows[i.dataIndex].n} holes, mean radius ${rows[i.dataIndex].mr}` : '') } } } }),
       },
       caption: 'Extreme spread of each step’s group (center to center of the two furthest holes). Groups of 3 to 5 shots are small samples, so one tight group is a weak signal.' + (hasV ? ' The line adds the step’s average velocity on the right axis.' : ''),
@@ -295,10 +299,10 @@ const BUILD = {
       { label: 'Individual shots', data: shots, backgroundColor: t.mute + '99', borderColor: 'transparent', pointRadius: 3 },
       { label: 'Step average', data: avgs, backgroundColor: t.brass, borderColor: t.brass, pointRadius: 6 },
     ];
-    if (fit) datasets.push({ label: `Straight-line fit: ${fit.slope} fps per °F`, data: [{ x: x0, y: fit.slope * x0 + fit.intercept }, { x: x1, y: fit.slope * x1 + fit.intercept }], type: 'line', borderColor: t.sage, borderDash: [6, 4], pointRadius: 0 });
+    if (fit) datasets.push({ label: `Straight-line fit: ${fit.slope} ${VU()} per ${TU()}`, data: [{ x: x0, y: fit.slope * x0 + fit.intercept }, { x: x1, y: fit.slope * x1 + fit.intercept }], type: 'line', borderColor: t.sage, borderDash: [6, 4], pointRadius: 0 });
     return {
-      config: { type: 'scatter', data: { datasets }, options: baseOptions(t, { x: axis(t, 'Temperature (°F)', { type: 'linear' }), y: axis(t, 'Velocity (fps)') }) },
-      caption: fit ? `A straight line through the step averages: ${fit.slope} fps per °F across ${x0}–${x1} °F (r² ${fit.r2}, ${fit.n} steps). It describes this test only; real temperature response is not always a straight line, and it depends on the powder and the rest of the load.` : 'Not enough temperature spread to fit a line.',
+      config: { type: 'scatter', data: { datasets }, options: baseOptions(t, { x: axis(t, `Temperature (${TU()})`, { type: 'linear' }), y: axis(t, `Velocity (${VU()})`) }) },
+      caption: fit ? `A straight line through the step averages: ${fit.slope} ${VU()} per ${TU()} across ${x0}–${x1} ${TU()} (r² ${fit.r2}, ${fit.n} steps). It describes this test only; real temperature response is not always a straight line, and it depends on the powder and the rest of the load.` : 'Not enough temperature spread to fit a line.',
     };
   },
 };

@@ -127,3 +127,25 @@ test('app mode: server shuts itself down after the window stops pinging', async 
   if (code === 'timeout') proc.kill();
   assert.strictEqual(code, 0, 'exited cleanly once pings stopped');
 });
+
+test('API: target photos are saved as files and served only by their hash name', async (t) => {
+  const srv = await startServer();
+  t.after(() => srv.stop());
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 9)]);
+  const url = 'data:image/jpeg;base64,' + jpeg.toString('base64');
+  assert.strictEqual((await call(srv, 'PUT', '/api/records/recipes/r1', { id: 'r1', testRunId: 't', photo: { imageDataUrl: url } })).status, 200);
+  const rec = await (await call(srv, 'GET', '/api/records/recipes/r1')).json();
+  assert.match(rec.photo.imageDataUrl, /^\/photos\/[a-f0-9]{64}\.jpg$/);
+  const img = await fetch(srv.base + rec.photo.imageDataUrl); // an <img> tag sends no custom header
+  assert.strictEqual(img.status, 200); assert.strictEqual(img.headers.get('content-type'), 'image/jpeg');
+  assert.strictEqual(img.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepStrictEqual(Buffer.from(await img.arrayBuffer()), jpeg);
+  for (const p of ['/photos/', '/photos/x.jpg', '/photos/../reload-log.sqlite', '/photos/%2e%2e%2freload-log.sqlite', '/photos/' + 'a'.repeat(64) + '.jpg']) {
+    assert.strictEqual((await fetch(srv.base + p)).status, 404, p);
+  }
+  assert.strictEqual(await rawRequest(srv.port, { Host: 'evil.example' }, rec.photo.imageDataUrl), 403, 'spoofed Host refused for photos too');
+  const bad = await call(srv, 'PUT', '/api/records/recipes/r2', { id: 'r2', testRunId: 't', photo: { imageDataUrl: 'data:image/png;base64,' + Buffer.from('<svg>').toString('base64') } });
+  assert.strictEqual(bad.status, 400);
+  const exp = await (await call(srv, 'GET', '/api/export')).json();
+  assert.strictEqual(exp.data.recipes[0].photo.imageDataUrl, url, 'export embeds the picture');
+});

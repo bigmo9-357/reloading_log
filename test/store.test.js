@@ -109,10 +109,105 @@ test('data survives closing and reopening', () => {
   s.close();
 });
 
-test('stores large records (embedded photos)', () => {
+// A tiny but valid image of each kind (only the signature bytes matter to the store).
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 3)]);
+const dataUrl = (buf, mime = 'image/jpeg') => `data:${mime};base64,${buf.toString('base64')}`;
+const photoFiles = (dir) => fs.readdirSync(path.join(dir, 'photos')).filter((n) => !n.endsWith('.tmp'));
+
+test('photos: a data URL becomes a file, the record keeps only its name, reads return a /photos/ link', () => {
+  const dir = tmp(); const s = new Store(dir);
+  s.put('recipes', { id: 'r', testRunId: 't', photo: { imageDataUrl: dataUrl(JPEG), knownDist: 2, unit: 'in', calibPoints: [{ x: 1, y: 2 }] } });
+  const files = photoFiles(dir);
+  assert.strictEqual(files.length, 1); assert.match(files[0], /^[a-f0-9]{64}\.jpg$/);
+  assert.deepStrictEqual(fs.readFileSync(path.join(dir, 'photos', files[0])), JPEG);
+  const raw = JSON.parse(s.db.prepare("SELECT data FROM records WHERE id='r'").get().data);
+  assert.strictEqual(raw.photo.imageDataUrl, undefined, 'database holds no picture bytes'); assert.strictEqual(raw.photo.imageFile, files[0]);
+  const got = s.get('recipes', 'r');
+  assert.strictEqual(got.photo.imageDataUrl, '/photos/' + files[0]); assert.strictEqual(got.photo.imageFile, undefined);
+  assert.strictEqual(got.photo.knownDist, 2); assert.deepStrictEqual(got.photo.calibPoints, [{ x: 1, y: 2 }]);
+  s.close();
+});
+
+test('photos: saving the /photos/ link back keeps the same file; identical pictures share one file', () => {
+  const dir = tmp(); const s = new Store(dir);
+  s.put('recipes', { id: 'a', testRunId: 't', photo: { imageDataUrl: dataUrl(PNG, 'image/png') } });
+  s.put('recipes', { id: 'b', testRunId: 't', photo: { imageDataUrl: dataUrl(PNG, 'image/png') } });
+  assert.strictEqual(photoFiles(dir).length, 1, 'deduplicated');
+  s.put('recipes', s.get('recipes', 'a')); // what the page does when it saves an edited step
+  assert.strictEqual(photoFiles(dir).length, 1);
+  assert.strictEqual(s.get('recipes', 'a').photo.imageDataUrl, s.get('recipes', 'b').photo.imageDataUrl);
+  s.put('testRuns', { id: 'run', lotId: 'l', sharedPhoto: { imageDataUrl: dataUrl(JPEG), calibPoints: [] } });
+  assert.match(s.get('testRuns', 'run').sharedPhoto.imageDataUrl, /^\/photos\/[a-f0-9]{64}\.jpg$/);
+  s.close();
+});
+
+test('photos: non-images, wrong types and oversize pictures are refused', () => {
   const s = new Store(tmp());
-  const big = 'x'.repeat(5 * 1024 * 1024);
-  s.put('recipes', { id: 'r', testRunId: 't', photo: { imageDataUrl: big } });
-  assert.strictEqual(s.get('recipes', 'r').photo.imageDataUrl.length, big.length);
+  const put = (url) => s.put('recipes', { id: 'x', testRunId: 't', photo: { imageDataUrl: url } });
+  assert.throws(() => put(dataUrl(Buffer.from('<svg onload=alert(1)>'), 'image/png')), /not a JPEG, PNG, WebP or GIF/);
+  assert.throws(() => put('data:text/html;base64,PGI+'), /Unsupported image/);
+  assert.throws(() => put('https://example.com/a.jpg'), /Unsupported image/);
+  assert.throws(() => put(dataUrl(Buffer.concat([JPEG, Buffer.alloc(26 * 1024 * 1024)]))), /too large/);
+  assert.strictEqual(s.get('recipes', 'x'), null);
+  s.close();
+});
+
+test('photos: export embeds the pictures and import restores them as files', () => {
+  const d1 = tmp(); const a = new Store(d1);
+  a.put('recipes', { id: 'r', testRunId: 't', photo: { imageDataUrl: dataUrl(JPEG) } });
+  const exp = a.exportAll();
+  assert.strictEqual(exp.recipes[0].photo.imageDataUrl, dataUrl(JPEG), 'export is self-contained');
+  a.close();
+  const d2 = tmp(); const b = new Store(d2);
+  b.replaceAll(exp);
+  assert.strictEqual(photoFiles(d2).length, 1);
+  assert.strictEqual(b.exportAll().recipes[0].photo.imageDataUrl, dataUrl(JPEG));
+  b.close();
+});
+
+test('photos: a backup restores with its pictures, and cleanup never removes a picture a backup needs', () => {
+  const dir = tmp(); const s = new Store(dir);
+  s.put('recipes', { id: 'r', testRunId: 't', photo: { imageDataUrl: dataUrl(JPEG) } });
+  const name = s.backup('manual');
+  s.del('recipes', 'r');
+  const old = Date.now() / 1000 - 30 * 24 * 3600;
+  for (const f of photoFiles(dir)) fs.utimesSync(path.join(dir, 'photos', f), old, old);
+  assert.strictEqual(s.gcPhotos().removed, 0, 'still referenced by the backup');
+  s.restoreFromBackup(name);
+  assert.match(s.get('recipes', 'r').photo.imageDataUrl, /^\/photos\//);
+  s.del('recipes', 'r');
+  for (const b of s.listBackups()) fs.unlinkSync(path.join(dir, 'backups', b.name));
+  assert.strictEqual(s.gcPhotos().removed, 1, 'nothing refers to it any more');
+  assert.strictEqual(photoFiles(dir).length, 0);
+  s.close();
+});
+
+test('photos: cleanup spares recent files and gives up when a backup is unreadable', () => {
+  const dir = tmp(); const s = new Store(dir);
+  s.put('recipes', { id: 'r', testRunId: 't', photo: { imageDataUrl: dataUrl(JPEG) } });
+  s.del('recipes', 'r');
+  assert.strictEqual(s.gcPhotos().removed, 0, 'too new to remove');
+  fs.writeFileSync(path.join(dir, 'backups', 'reload-log-20200101-000000-manual.sqlite'), 'not a database');
+  const old = Date.now() / 1000 - 30 * 24 * 3600;
+  for (const f of photoFiles(dir)) fs.utimesSync(path.join(dir, 'photos', f), old, old);
+  const r = s.gcPhotos();
+  assert.strictEqual(r.removed, 0); assert.ok(r.skipped);
+  assert.strictEqual(photoFiles(dir).length, 1);
+  s.close();
+});
+
+test('photos: a database from an older version has its embedded pictures moved out, with a safety backup', () => {
+  const dir = tmp(); let s = new Store(dir);
+  // Simulate the old layout: picture bytes inside the record, migration not yet done.
+  s.db.prepare("INSERT INTO records (store,id,parent,data,updated_at) VALUES ('recipes','old','t',?,1)")
+    .run(JSON.stringify({ id: 'old', testRunId: 't', photo: { imageDataUrl: dataUrl(JPEG), unit: 'mm' } }));
+  s.db.prepare("DELETE FROM settings WHERE key='photosMigrated'").run();
+  s.close();
+  s = new Store(dir);
+  assert.strictEqual(photoFiles(dir).length, 1);
+  assert.match(s.get('recipes', 'old').photo.imageDataUrl, /^\/photos\//); assert.strictEqual(s.get('recipes', 'old').photo.unit, 'mm');
+  assert.ok(s.listBackups().some((b) => /-pre-photos\.sqlite$/.test(b.name)), 'safety backup made first');
+  assert.strictEqual(s.getSetting('photosMigrated'), '1');
   s.close();
 });

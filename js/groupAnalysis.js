@@ -131,7 +131,7 @@ GroupAnalysis.createEditor = function (container, { imageDataUrl, existing, onCh
     mode: 'calibrate',
     calibPoints: existing?.calibPoints || [],
     knownDist: existing?.knownDist || null,
-    unit: existing?.unit || 'in',
+    unit: existing?.unit || Units.defaultPhotoUnit(),
     holes: existing?.holes || [],
     img: null,
   };
@@ -292,7 +292,7 @@ GroupAnalysis.createSharedCalibrationEditor = function (container, { imageDataUr
   const state = {
     calibPoints: existing?.calibPoints || [], // natural image space
     knownDist: existing?.knownDist || null,
-    unit: existing?.unit || 'in',
+    unit: existing?.unit || Units.defaultPhotoUnit(),
   };
   const knownDistInput = toolbar.querySelector('.ga-known-dist');
   const unitSelect = toolbar.querySelector('.ga-unit');

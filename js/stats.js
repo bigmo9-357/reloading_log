@@ -2,6 +2,9 @@
 // so it can be unit-tested independently of the UI.
 
 const Stats = {};
+// Words and numbers shown to the user follow their chosen units (see units.js). The math itself
+// always runs on the stored values (fps, grains, inches, degrees F) so the results never depend on the display unit.
+const _statsUnits = () => (typeof Units !== 'undefined' ? Units : require('./units.js'));
 
 Stats.velocityStats = function (shots) {
   // shots: array of { velocity, excluded }
@@ -52,7 +55,7 @@ function dist(a, b) {
 // Language is deliberately descriptive ("flat region", "data cluster") — never "best load"
 // or "safe" — see disclaimers in app.js.
 
-Stats.analyzeVelocityFlatSpot = function (steps) {
+Stats.analyzeVelocityFlatSpot = function (steps, type) {
   // steps: [{ x, velocityStats }] sorted by x. Look for the run of consecutive steps
   // with the smallest slope of avg velocity AND low local SD — a classic "node" search.
   const usable = steps.filter((s) => s.velocityStats);
@@ -75,23 +78,26 @@ Stats.analyzeVelocityFlatSpot = function (steps) {
     steps,
     flatRegion: best,
     summary: best
-      ? `Flattest velocity region found between ${best.from} and ${best.to} (avg slope ${best.slope} fps per unit charge, avg SD ${best.avgSD} fps).`
+      ? (() => {
+        const U = _statsUnits();
+        return `Flattest velocity region found between ${U.xShow(type, best.from)} and ${U.xShow(type, best.to)} (avg slope ${U.showRate('velocity', U.xQuantity(type), best.slope, 1)} ${U.label('velocity')} per unit charge, avg SD ${U.showDelta('velocity', best.avgSD)} ${U.label('velocity')}).`;
+      })()
       : 'No clear flat region found in the data collected so far.',
   };
 };
 
-Stats.analyzeGroupSizeVsX = function (steps) {
+Stats.analyzeGroupSizeVsX = function (steps, type) {
   const usable = steps.filter((s) => s.groupSize);
   if (usable.length === 0) return { steps, summary: 'No group-size data recorded yet.' };
   const smallest = usable.reduce((a, b) => (b.groupSize.extremeSpread < a.groupSize.extremeSpread ? b : a));
   return {
     steps,
     smallestGroup: smallest,
-    summary: `Smallest recorded group is at ${smallest.x} (${smallest.groupSize.extremeSpread} in extreme spread). Review the full chart — smallest single group isn't always the most repeatable node.`,
+    summary: `Smallest recorded group is at ${_statsUnits().xShow(type, smallest.x)} (${smallest.groupSize.extremeSpread} ${smallest.unit || 'in'} extreme spread). Review the full chart — smallest single group isn't always the most repeatable node.`,
   };
 };
 
-Stats.analyzePOIConvergence = function (steps) {
+Stats.analyzePOIConvergence = function (steps, type) {
   const usable = steps.filter((s) => s.groupSize && s.groupSize.centroidPx);
   if (usable.length < 3) return { steps, summary: 'Need at least 3 charge steps with analyzed target photos.' };
   // Compare centroid drift between consecutive steps (in calibrated units, using each step's own scale)
@@ -112,12 +118,12 @@ Stats.analyzePOIConvergence = function (steps) {
     steps,
     stableRegion: minDrift,
     summary: minDrift
-      ? `Point-of-impact stays most consistent between ${minDrift.from} and ${minDrift.to} (combined centroid drift ${minDrift.totalDrift} in).`
+      ? `Point-of-impact stays most consistent between ${_statsUnits().xShow(type, minDrift.from)} and ${_statsUnits().xShow(type, minDrift.to)} (combined centroid drift ${minDrift.totalDrift} ${usable[0].unit || 'in'}).`
       : 'Not enough calibrated photo data yet to compare point-of-impact drift.',
   };
 };
 
-Stats.analyzeVerticalDispersion = function (steps) {
+Stats.analyzeVerticalDispersion = function (steps, type) {
   const usable = steps.filter((s) => s.unitPoint).sort((a, b) => a.x - b.x);
   if (usable.length < 3) return { steps, summary: 'Need at least 3 charge steps with a marked point on the shared target.' };
   const windowSize = Math.min(3, usable.length);
@@ -134,12 +140,12 @@ Stats.analyzeVerticalDispersion = function (steps) {
     steps,
     tightestVertical: best,
     summary: best
-      ? `Smallest vertical spread found between ${best.from} and ${best.to} (${best.vertSpread} vertical spread). Charges producing the tightest vertical clustering, independent of horizontal spread, support the suspected node.`
+      ? `Smallest vertical spread found between ${_statsUnits().xShow(type, best.from)} and ${_statsUnits().xShow(type, best.to)} (${best.vertSpread} vertical spread). Charges producing the tightest vertical clustering, independent of horizontal spread, support the suspected node.`
       : 'Not enough marked points yet to compare vertical dispersion.',
   };
 };
 
-Stats.analyzeClusterOnSharedTarget = function (steps) {
+Stats.analyzeClusterOnSharedTarget = function (steps, type) {
   const usable = steps.filter((s) => s.unitPoint).sort((a, b) => a.x - b.x);
   if (usable.length < 3) return { steps, summary: 'Need at least 3 charge steps with a marked point on the shared target.' };
   const windowSize = Math.min(3, usable.length);
@@ -161,7 +167,7 @@ Stats.analyzeClusterOnSharedTarget = function (steps) {
     steps,
     tightCluster: best,
     summary: best
-      ? `Tightest cluster of impacts found between ${best.from} and ${best.to} (max spread within that group: ${best.maxSpread}). Charges whose impacts land closest together support a shared node in that region.`
+      ? `Tightest cluster of impacts found between ${_statsUnits().xShow(type, best.from)} and ${_statsUnits().xShow(type, best.to)} (max spread within that group: ${best.maxSpread}). Charges whose impacts land closest together support a shared node in that region.`
       : 'Not enough marked points yet to compare clustering.',
   };
 };
@@ -177,7 +183,10 @@ Stats.analyzeVelocityVsTemp = function (steps) {
   return {
     steps,
     summary: rate != null
-      ? `Velocity changed by approximately ${rate} fps per \u00b0F across the tested range (${first.x}\u00b0F to ${last.x}\u00b0F).`
+      ? (() => {
+        const U = _statsUnits();
+        return `Velocity changed by approximately ${U.showRate('velocity', 'temp', rate, 2)} ${U.label('velocity')} per ${U.label('temp')} across the tested range (${U.show('temp', first.x)}${U.label('temp')} to ${U.show('temp', last.x)}${U.label('temp')}).`;
+      })()
       : 'Not enough temperature range in the data to compute a rate.',
   };
 };
@@ -186,11 +195,11 @@ Stats.runAnalysis = function (testTypeKey, steps) {
   const type = TEST_TYPES[testTypeKey];
   if (!type) return { steps, summary: '' };
   switch (type.analysis) {
-    case 'velocityFlatSpot': return Stats.analyzeVelocityFlatSpot(steps);
-    case 'groupSizeVsX': return Stats.analyzeGroupSizeVsX(steps);
-    case 'poiConvergence': return Stats.analyzePOIConvergence(steps);
-    case 'verticalDispersion': return Stats.analyzeVerticalDispersion(steps);
-    case 'clusterOnSharedTarget': return Stats.analyzeClusterOnSharedTarget(steps);
+    case 'velocityFlatSpot': return Stats.analyzeVelocityFlatSpot(steps, type);
+    case 'groupSizeVsX': return Stats.analyzeGroupSizeVsX(steps, type);
+    case 'poiConvergence': return Stats.analyzePOIConvergence(steps, type);
+    case 'verticalDispersion': return Stats.analyzeVerticalDispersion(steps, type);
+    case 'clusterOnSharedTarget': return Stats.analyzeClusterOnSharedTarget(steps, type);
     case 'velocityVsTemp': return Stats.analyzeVelocityVsTemp(steps);
     default: return { steps, summary: 'No automated analysis for a custom log — review your data manually.' };
   }

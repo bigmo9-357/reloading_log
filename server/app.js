@@ -5,7 +5,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { Store } = require('./store');
+const { Store, PHOTO_NAME_RE } = require('./store');
 const { SCHEMA_VERSION, wrapExport, normalizeImport } = require('./schema');
 const pkg = require('../package.json');
 
@@ -44,8 +44,12 @@ function createServer(opts = {}) {
   const IDLE_EXIT_MS = opts.idleMs || 120 * 1000;
   const log = opts.log || (() => {});
   const store = opts.store || new Store(opts.dataDir);
-  try { store.autoBackupIfDue(); } catch (e) { store.log('auto backup failed: ' + e.message); }
-  const backupTimer = setInterval(() => { try { store.autoBackupIfDue(); } catch (e) { store.log('auto backup failed: ' + e.message); } }, 3600 * 1000);
+  const maintenance = () => {
+    try { store.autoBackupIfDue(); } catch (e) { store.log('auto backup failed: ' + e.message); }
+    try { store.gcPhotos(); } catch (e) { store.log('photo cleanup failed: ' + e.message); }
+  };
+  maintenance();
+  const backupTimer = setInterval(maintenance, 3600 * 1000);
   backupTimer.unref();
   let lastPing = 0;
   let idleTimer = null;
@@ -71,7 +75,7 @@ function createServer(opts = {}) {
 
     if (a === 'status' && m === 'GET') {
       const backups = store.listBackups();
-      return send(res, 200, { app: 'reload-log', version: pkg.version, schemaVersion: SCHEMA_VERSION, dataDir: store.dir, empty: store.isEmpty(), counts: store.counts(), recovery: store.recovery, lastBackup: backups[0] || null, appMode: APP_MODE });
+      return send(res, 200, { app: 'reload-log', version: pkg.version, schemaVersion: SCHEMA_VERSION, dataDir: store.dir, empty: store.isEmpty(), counts: store.counts(), photos: store.photoStats(), recovery: store.recovery, lastBackup: backups[0] || null, appMode: APP_MODE });
     }
     if (a === 'ping' && m === 'POST') { lastPing = Date.now(); return send(res, 200, { ok: true }); }
     if (a === 'records') {
@@ -113,6 +117,21 @@ function createServer(opts = {}) {
     return send(res, 404, { error: 'Not found' });
   }
 
+  // Target photos: only files named by a content hash, straight from the photos folder.
+  function servePhoto(req, res, url) {
+    const name = url.pathname.slice('/photos/'.length);
+    const file = PHOTO_NAME_RE.test(name) ? store.photoPath(name) : null;
+    if (!file) return send(res, 404, 'Not found');
+    fs.readFile(file, (err, data) => {
+      if (err) return send(res, 404, 'Not found');
+      res.writeHead(200, {
+        'Content-Type': Store.photoMime(name), 'Content-Length': data.length, 'Cache-Control': 'private, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; sandbox",
+      });
+      res.end(req.method === 'HEAD' ? undefined : data);
+    });
+  }
+
   function serveStatic(req, res, url) {
     let rel;
     try { rel = decodeURIComponent(url.pathname); } catch (e) { return send(res, 400, 'Bad request'); }
@@ -140,6 +159,7 @@ function createServer(opts = {}) {
       const url = new URL(req.url || '/', `http://localhost:${PORT}`);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+      if (url.pathname.startsWith('/photos/')) return servePhoto(req, res, url);
       return serveStatic(req, res, url);
     } catch (err) {
       const status = err.status || 500;

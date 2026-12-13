@@ -10,6 +10,32 @@ function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// ---------- Units (see units.js) ----------
+// Statistics for a string of shots, worked out in the unit shown on screen so every number matches
+// what the user sees. (The average, SD and spread scale exactly with the unit, so nothing is lost.)
+function shownVelocityStats(shots) {
+  const s = Stats.velocityStats((shots || []).map((x) => ({ ...x, velocity: Units.toDisplay('velocity', x.velocity) })));
+  if (!s) return null;
+  const dp = Units.decimals('velocity');
+  const r = (v) => Math.round(v * 10 ** dp) / 10 ** dp + 0;
+  return { n: s.n, avg: r(s.avg), sd: r(s.sd), es: r(s.es), min: r(s.min), max: r(s.max) };
+}
+
+// "Charge Weight" and "Charge Weight: 40.5 gr" for a test type's x axis.
+function xName(type) { return type.xAxis.label.split(' (')[0]; }
+function xText(type, x) { return `${xName(type)}: ${Units.xShow(type, x)} ${Units.xLabelUnit(type)}`; }
+
+// A copy of the per-step data converted to the units on screen, for the charts. The analysis itself
+// always runs on the stored values (see stats.js); only what is drawn or printed is converted.
+function toShownStepData(stepData, type) {
+  return stepData.map((s) => ({
+    ...s,
+    x: Units.xToChart(type, s.x),
+    velocityStats: shownVelocityStats(s.shots),
+    shots: (s.shots || []).map((x) => (typeof x.velocity === 'number' ? { ...x, velocity: Units.toDisplay('velocity', x.velocity) } : x)),
+  }));
+}
+
 // ---------- Toasts (replace alert(); optional Undo) ----------
 function toast(message, { undo = null, ms = 8000, kind = 'info' } = {}) {
   let host = document.getElementById('toast-host');
@@ -93,7 +119,7 @@ function suspectVelocities(values) {
   const median = valid.length ? valid[Math.floor(valid.length / 2)] : null;
   nums.forEach((v, i) => {
     if (v === null) return;
-    if (v < 200 || v > 5000) { out[i] = 'Outside a plausible range for a rifle/pistol (200–5000 fps). Typo?'; return; }
+    if (v < 200 || v > 5000) { out[i] = `Outside a plausible range for a rifle/pistol (${Units.show('velocity', 200)}–${Units.show('velocity', 5000)} ${Units.label('velocity')}). Typo?`; return; }
     if (valid.length >= 4 && median && Math.abs(v - median) / median > 0.1) {
       out[i] = 'More than 10% from the middle of this string. Typo, or a real flier? (Not removed.)';
     }
@@ -101,8 +127,9 @@ function suspectVelocities(values) {
   return out;
 }
 
+// Pasted numbers are in the unit shown on screen; the result is in stored units (fps).
 function parseVelocityText(text) {
-  return String(text || '').split(/[\s,;]+/).map((v) => v.trim()).filter(Boolean).map(Number).filter((v) => isFinite(v) && v > 0);
+  return String(text || '').split(/[\s,;]+/).map((v) => v.trim()).filter(Boolean).map(Number).filter((v) => isFinite(v) && v > 0).map((v) => Units.fromDisplay('velocity', v));
 }
 
 // ---------- Small prompt modal ----------
@@ -132,10 +159,12 @@ function promptValue(title, label, value, { type = 'number' } = {}) {
 const STEP_COPY_FIELDS = ['primer', 'bullet', 'seatingDepthNote', 'envTemp', 'envHumidity', 'envAltitude', 'chronoModel', 'notes'];
 
 async function duplicateStep(recipe) {
-  const raw = await promptValue('Duplicate step', 'New value for this step', recipe.x);
+  const run = await DB.get('testRuns', recipe.testRunId);
+  const type = TEST_TYPES[run?.testType] || TEST_TYPES.custom;
+  const raw = await promptValue('Duplicate step', `New value for this step (${Units.xLabelUnit(type)})`, Units.xInput(type, recipe.x));
   if (raw === null) return;
-  const x = parseFloat(raw);
-  if (!isFinite(x)) { toast('Enter a number for the new step.', { kind: 'warn' }); return; }
+  const x = Units.xRead(type, raw);
+  if (x === null || !isFinite(x)) { toast('Enter a number for the new step.', { kind: 'warn' }); return; }
   const copy = { id: DB.uid(), testRunId: recipe.testRunId, x, pressureSigns: {}, publishedData: { ...(recipe.publishedData || {}) } };
   STEP_COPY_FIELDS.forEach((f) => { if (recipe[f] !== undefined) copy[f] = recipe[f]; });
   await DB.put('recipes', copy);
@@ -173,15 +202,15 @@ async function buildStepGrid(run, recipes, type, onDirty) {
     shotsByRecipe[r.id] = s;
   }
   const cols = Math.max(type.shotsPerStep || 5, ...recipes.map((r) => shotsByRecipe[r.id].length));
-  const head = ['<th>' + esc(type.xAxis.label.split(' (')[0]) + '</th>']
+  const head = ['<th>' + esc(type.xAxis.label) + '</th>']
     .concat(Array.from({ length: cols }, (_, i) => `<th>#${i + 1}</th>`))
-    .concat(['<th>n</th><th>Avg</th><th>SD</th><th>ES</th><th></th>']).join('');
+    .concat([`<th>n</th><th>Avg (${esc(Units.label('velocity'))})</th><th>SD</th><th>ES</th><th></th>`]).join('');
   const table = el(`<table class="step-grid"><thead><tr>${head}</tr></thead><tbody></tbody></table>`);
   const tbody = table.querySelector('tbody');
 
   function refreshRow(tr, r) {
     const shots = shotsByRecipe[r.id];
-    const st = Stats.velocityStats(shots);
+    const st = shownVelocityStats(shots);
     tr.querySelector('.g-n').textContent = st ? st.n : '—';
     tr.querySelector('.g-avg').textContent = st ? fmt(st.avg) : '—';
     tr.querySelector('.g-sd').textContent = st ? fmt(st.sd) : '—';
@@ -209,11 +238,11 @@ async function buildStepGrid(run, recipes, type, onDirty) {
     const shots = shotsByRecipe[r.id];
     const cells = Array.from({ length: cols }, (_, c) => {
       const s = shots[c];
-      const v = s && typeof s.velocity === 'number' && isFinite(s.velocity) ? s.velocity : '';
-      return `<td><input type="number" step="any" class="g-v${s?.excluded ? ' excluded' : ''}" data-c="${c}" value="${v}" aria-label="Shot ${c + 1} velocity at ${esc(r.x)}"></td>`;
+      const v = s && typeof s.velocity === 'number' && isFinite(s.velocity) ? Units.input('velocity', s.velocity) : '';
+      return `<td><input type="number" step="any" class="g-v${s?.excluded ? ' excluded' : ''}" data-c="${c}" value="${v}" title="${esc(Units.label('velocity'))}" aria-label="Shot ${c + 1} velocity (${esc(Units.label('velocity'))}) at ${esc(Units.xShow(type, r.x))}"></td>`;
     }).join('');
     const tr = el(`<tr>
-      <td class="g-x"><strong>${esc(r.x)}</strong></td>${cells}
+      <td class="g-x"><strong>${esc(Units.xShow(type, r.x))}</strong></td>${cells}
       <td class="g-n"></td><td class="g-avg"></td><td class="g-sd"></td><td class="g-es"></td>
       <td><a class="text-link" href="#/recipe/${r.id}">open</a></td></tr>`);
     tbody.appendChild(tr);
@@ -221,8 +250,8 @@ async function buildStepGrid(run, recipes, type, onDirty) {
     tr.querySelectorAll('input.g-v').forEach((inp) => {
       inp.addEventListener('change', async () => {
         const c = Number(inp.dataset.c);
-        let v = inp.value === '' ? null : parseFloat(inp.value);
-        if (v !== null && (!isFinite(v) || v <= 0)) { v = null; inp.value = ''; toast('Velocity must be a positive number.', { kind: 'warn', ms: 3000 }); }
+        let v = Units.read('velocity', inp.value);
+        if (inp.value !== '' && (v === null || v <= 0)) { v = null; inp.value = ''; toast('Velocity must be a positive number.', { kind: 'warn', ms: 3000 }); }
         await setVelocity(r, c, v);
         refreshRow(tr, r);
         onDirty && onDirty();
@@ -249,7 +278,7 @@ async function buildStepGrid(run, recipes, type, onDirty) {
           const rowEl = target.closest('tr');
           const rec = recipes[Array.from(tbody.children).indexOf(rowEl)];
           const c = Number(target.dataset.c);
-          target.value = v;
+          target.value = Units.input('velocity', v);
           await setVelocity(rec, c, v);
         }
         Array.from(tbody.children).forEach((rowEl, i) => refreshRow(rowEl, recipes[i]));
@@ -304,12 +333,12 @@ function printRangeCard(run, recipes, type, lot, firearm) {
   card = document.createElement('div');
   card.id = 'range-card';
   const rows = recipes.slice().sort((a, b) => (a.x ?? 0) - (b.x ?? 0)).map((r) =>
-    `<tr><td><strong>${esc(r.x)}</strong></td>${Array.from({ length: N }, () => '<td></td>').join('')}<td class="rc-box">☐</td><td></td></tr>`
+    `<tr><td><strong>${esc(Units.xShow(type, r.x))}</strong></td>${Array.from({ length: N }, () => '<td></td>').join('')}<td class="rc-box">☐</td><td></td></tr>`
   ).join('');
   card.innerHTML = `
     <h1>${esc(run.name || type.label)}</h1>
-    <p>${esc(type.label)} · ${esc(firearm?.name || '')} · ${esc(lot?.name || '')} · Date: ____________ · Temp: ______ °F</p>
-    <p>${esc(type.xAxis.label.split(' (')[0])} / shot velocity (fps). Tick the box if you see any pressure sign on fired brass at that step.</p>
+    <p>${esc(type.label)} · ${esc(firearm?.name || '')} · ${esc(lot?.name || '')} · Date: ____________ · Temp: ______ ${esc(Units.label('temp'))}</p>
+    <p>${esc(type.xAxis.label)} / shot velocity (${esc(Units.label('velocity'))}). Tick the box if you see any pressure sign on fired brass at that step.</p>
     <table><thead><tr><th>${esc(type.xAxis.label.split(' (')[0])}</th>${Array.from({ length: N }, (_, i) => `<th>#${i + 1}</th>`).join('')}<th>Pressure sign</th><th>Notes</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="9">Add steps first.</td></tr>'}</tbody></table>
     <p class="rc-foot">Log-keeping sheet only. It does not suggest or validate any load. Follow a current published manual.</p>`;
@@ -403,6 +432,15 @@ window.addEventListener('db-saved', flashSaved);
 // (see el() in app.js) belong to an inert document until they are attached, and Chart.js
 // needs a live window to measure the canvas ("reading 'getComputedStyle'" otherwise).
 // Returns a handle with destroy(), so callers can treat it like a Chart instance.
+// Chart colors that follow the active theme (light or dark), read from the CSS variables.
+function chartTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
+  return { text: v('--text', '#e8e4da'), dim: v('--text-dim', '#c9c4b6'), line: v('--line', '#3a3a35'), brass: v('--brass', '#b8863b') };
+}
+function chartAxis(t, title) {
+  return { title: { display: !!title, text: title, color: t.dim }, ticks: { color: t.dim }, grid: { color: t.line } };
+}
 function makeChart(canvas, config) {
   const handle = { inst: null, cancelled: false, destroy() { this.cancelled = true; if (this.inst) { try { this.inst.destroy(); } catch (e) { /* ignore */ } this.inst = null; } } };
   const build = (tries) => {

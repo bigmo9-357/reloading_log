@@ -17,3 +17,8 @@ Browser (vanilla JS UI)  --HTTP /api-->  server.js (Node, 127.0.0.1 only)  -->  
 ## Tests
 
 `npm test` runs everything under `test/`: stats reference values, schema validation, store and backup behavior, API security, and (if Playwright is installed) browser tests. Unit/API tests need nothing but Node.
+
+## Units and photos (2.4.0)
+
+- **Units.** Everything is stored in fps, grains, inches, degrees F and feet. `js/units.js` converts only at the edges: what is shown and what is typed. `Stats` runs on stored values and converts the words in its summaries; the charts get a display-unit copy of the step data (`toShownStepData` in `js/ux.js`). `test/units.test.js` includes a scan that fails if a screen hardcodes a unit label again.
+- **Photos.** `server/store.js` moves picture data URLs out of records into content-addressed files in `<data>/photos/` (sha256 name) and serves them at `/photos/<name>`. Backups are `.sqlite` files of records only; `gcPhotos` never deletes a file that a current record or any readable backup references, and gives up if a backup cannot be read. Export embeds the pictures; import writes them back out as files.

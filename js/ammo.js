@@ -2,11 +2,20 @@
 // rounds are on hand, a use log, and cross-referencing lots by shared components.
 // Record keeping only: nothing here suggests, ranks or validates a load.
 
-const LOAD_FIELDS = [
-  ['caliber', 'Caliber'], ['loadPowder', 'Powder'], ['loadCharge', 'Charge (gr)'],
-  ['loadBullet', 'Bullet'], ['loadPrimer', 'Primer'], ['loadBrass', 'Brass'], ['loadHeadstamp', 'Headstamp'],
-  ['brassFiringCount', 'Brass fired before'], ['loadCoal', 'COAL (in)'], ['loadCbto', 'CBTO (in)'], ['loadOther', 'Notes (crimp, case prep, etc.)'],
-];
+// Load fields that hold a measurement: the stored number is in grains / inches (see units.js);
+// it is converted only when shown, so the lot record itself never changes with the unit setting.
+const LOAD_QUANTITY = { loadCharge: 'weight', loadCoal: 'length', loadCbto: 'length' };
+function loadFieldValue(k, v) {
+  const q = LOAD_QUANTITY[k];
+  return q && typeof v === 'number' ? Units.show(q, v) : v;
+}
+function loadFields() {
+  return [
+    ['caliber', 'Caliber'], ['loadPowder', 'Powder'], ['loadCharge', `Charge (${Units.label('weight')})`],
+    ['loadBullet', 'Bullet'], ['loadPrimer', 'Primer'], ['loadBrass', 'Brass'], ['loadHeadstamp', 'Headstamp'],
+    ['brassFiringCount', 'Brass fired before'], ['loadCoal', `COAL (${Units.label('length')})`], ['loadCbto', `CBTO (${Units.label('length')})`], ['loadOther', 'Notes (crimp, case prep, etc.)'],
+  ];
+}
 
 async function lotTestShots(lotId) {
   const runs = await DB.getWhere('testRuns', 'lotId', lotId);
@@ -24,8 +33,8 @@ async function lotTestShots(lotId) {
 function lotUsed(lot) { return (lot.usage || []).reduce((a, u) => a + (Number(u.count) || 0), 0); }
 
 function lotLoadPanel(lot) {
-  const rows = LOAD_FIELDS.filter(([k]) => lot[k] !== undefined && lot[k] !== null && lot[k] !== '')
-    .map(([k, label]) => `<tr><th>${esc(label)}</th><td>${esc(lot[k])}</td></tr>`).join('');
+  const rows = loadFields().filter(([k]) => lot[k] !== undefined && lot[k] !== null && lot[k] !== '')
+    .map(([k, label]) => `<tr><th>${esc(label)}</th><td>${esc(loadFieldValue(k, lot[k]))}</td></tr>`).join('');
   const box = el('<div class="load-panel"></div>');
   box.appendChild(el('<h2>How this lot is loaded</h2>'));
   box.appendChild(rows
@@ -139,8 +148,8 @@ async function renderAmmo() {
   body.appendChild(bar);
 
   const cols = [
-    ['name', 'Lot'], ['caliber', 'Caliber'], ['loadPowder', 'Powder'], ['loadCharge', 'Charge (gr)'],
-    ['loadBullet', 'Bullet'], ['loadPrimer', 'Primer'], ['loadBrass', 'Brass'], ['loadCoal', 'COAL'],
+    ['name', 'Lot'], ['caliber', 'Caliber'], ['loadPowder', 'Powder'], ['loadCharge', `Charge (${Units.label('weight')})`],
+    ['loadBullet', 'Bullet'], ['loadPrimer', 'Primer'], ['loadBrass', 'Brass'], ['loadCoal', `COAL (${Units.label('length')})`],
     ['roundsLoaded', 'Loaded'], ['onHand', 'On hand'], ['location', 'Stored'], ['dateLoaded', 'Date loaded'],
   ];
   const xrefCols = new Set(['loadPowder', 'loadBullet', 'loadPrimer', 'loadBrass', 'caliber']);
@@ -194,7 +203,7 @@ async function renderAmmo() {
       selTd.appendChild(cb); tr.appendChild(selTd);
       cols.forEach(([k]) => {
         const td = document.createElement('td');
-        const v = l[k];
+        const v = loadFieldValue(k, l[k]);
         if (k === 'name') { const a = document.createElement('a'); a.href = '#/lot/' + l.id; a.textContent = v || '(unnamed)'; td.appendChild(a); }
         else if (v == null || v === '') td.textContent = '—';
         else if (xrefCols.has(k)) {
@@ -222,7 +231,7 @@ async function renderAmmo() {
 
   csvBtn.addEventListener('click', () => {
     const rows = [['Lot', 'Firearm', ...cols.slice(1).map(([, l]) => l), 'Other', 'Powder lot', 'Primer lot', 'Bullet lot', 'Brass lot', 'Cost/round']];
-    visibleRows().forEach((l) => rows.push([l.name, l.firearmName, ...cols.slice(1).map(([k]) => l[k] ?? ''), l.loadOther || '', l.powderLot || '', l.primerLot || '', l.bulletLot || '', l.brassLot || '', l.costPerRound ?? '']));
+    visibleRows().forEach((l) => rows.push([l.name, l.firearmName, ...cols.slice(1).map(([k]) => loadFieldValue(k, l[k]) ?? ''), l.loadOther || '', l.powderLot || '', l.primerLot || '', l.bulletLot || '', l.brassLot || '', l.costPerRound ?? '']));
     downloadCsv(`ammo-inventory-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   });
 

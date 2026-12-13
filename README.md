@@ -18,6 +18,7 @@
 - **Compare with published data:** enter what the manual says and see where your numbers differ.
 - **Track every lot you load,** tested or not: components, how many rounds are left, a use log, and a cross-reference by powder, bullet, primer or brass.
 - **Print lot labels** (details below).
+- **US or metric units.** Pick fps or m/s, grains or grams, inches or mm, °F or °C under **Settings (units)**. Your saved data is never converted, only what is shown and typed.
 - **Your data stays yours.** It is stored in a database on your own computer, backed up automatically every day, and never sent anywhere. No account and no internet connection needed.
 
 | Test runs and charts | Temperature sensitivity |
@@ -60,6 +61,8 @@ If it will not start, run `node server.js` from a Command Prompt and read the me
 
 The database lives in `%APPDATA%\ReloadLog` on Windows (the exact folder is shown under **Data & Storage** in the app). It is backed up automatically each day, and you can make a manual backup, restore from one, export everything, or import an export. If the database file is ever damaged, the app sets it aside and restores the newest backup on startup.
 
+Target photos are saved as ordinary image files in a `photos` folder next to the database. A `.sqlite` backup contains your records only, so to move everything to another computer use **Export** (it includes the pictures) or copy the whole data folder.
+
 ## Lot labels
 
 Use **Print label** on a lot page, or tick lots in Ammo Inventory and choose **Print labels**. Each label shows caliber, lot number, date, bullet, powder and charge, primer, brass (headstamp and how many times it was fired before), COAL / CBTO, and notes. Anything left blank prints as a write-in line.
@@ -67,6 +70,8 @@ Use **Print label** on a lot page, or tick lots in Ammo Inventory and choose **P
 Sizes: 2 × 4 in (10 per page, Avery 5163 layout), 1 × 2⅝ in (30 per page, Avery 5160 layout), and plain paper with cut lines. You can set the number of copies, skip labels already used on a part-used sheet, and turn off the handload reminder line. Print at 100% / actual size. Labels only print what you entered; they never add advice. Label layouts have been checked on screen and as PDF output but not yet on real label stock, so please tell us how they print on yours.
 
 ## Feedback
+
+New to testing it? The [tester guide](docs/TESTER-GUIDE.md) lists five things to try and what is most useful to report.
 
 First impressions are the most useful thing right now. [Tell us what worked and what didn't](https://github.com/bigmo9-357/reloading_log/issues/new/choose): bugs, confusing screens, a chronograph format you'd like imported, or a test type that is missing. Requests for built-in load data or load recommendations cannot be accepted (see above).
 
@@ -84,6 +89,6 @@ Free for personal and other noncommercial use; the source is available to read a
 
 - Code signing and automatic updates for the Windows installer.
 - Importers for common chronograph file formats (LabRadar, MagnetoSpeed, Garmin Xero, and others).
-- Metric units and a settings page; a component inventory ledger; automatic hole detection on target photos; phone entry and sync.
+- A component inventory ledger; automatic hole detection on target photos; phone entry and sync.
 - An accessibility audit.
 - A lawyer's review of the license, trademark and contributor documents.
