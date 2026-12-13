@@ -1,6 +1,6 @@
 # Reload Log: tester guide
 
-Thank you for trying Reload Log. It is a free, offline logbook for reloaders: lots, test runs, chronograph numbers, charts and printable lot labels. It takes about 20 minutes to do everything below, and you do not need a GitHub account to give feedback.
+Thank you for trying Reload Log. It is a free, offline logbook for reloaders: lots, a component inventory, test runs, chronograph numbers, charts and printable lot labels. It takes about 20 minutes to do everything below, and you do not need a GitHub account to give feedback.
 
 **Reload Log records and analyzes the data you enter. It does not recommend, rank or validate any load.** Keep using your manuals and current published data, and please do not send load recipes in your feedback.
 
@@ -13,12 +13,12 @@ Thank you for trying Reload Log. It is a free, offline logbook for reloaders: lo
 ## Five things to try
 
 1. **Look around with sample data.** Choose "load sample data" and click through a test run. Open the charts and switch between the views.
-2. **Add your own rifle** and one lot you have actually loaded (components, charge, date loaded, brass fired before).
+2. **Add your own rifle** and one lot you have actually loaded (components, charge, date loaded, brass fired before). Try the **Component Inventory** page first: add a powder, bullet, primer and brass, then pick them from the drop-downs in the lot form.
 3. **Enter one real test.** Pick the test type you use (ladder, OCW, Satterlee and so on) and enter or paste a velocity string from your last session. If your chronograph exports a CSV, try importing it.
 4. **Look at the analysis.** Do the average, SD and extreme spread match your own numbers? Does the chart show what you expected?
 5. **Print one label** from a lot page. Print on plain paper first and compare it with your label sheet. Tell us the brand and size of label sheet you use.
 
-Optional: add a target photo, calibrate it and measure a group.
+Optional: add a target photo, calibrate it and measure a group. If you work in metric, switch units under **Settings (units)**; your saved numbers are not changed.
 
 ## What we most want to know
 
