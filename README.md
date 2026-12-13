@@ -18,6 +18,7 @@
 - **Compare with published data:** enter what the manual says and see where your numbers differ.
 - **Track every lot you load,** tested or not: components, how many rounds are left, a use log, and a cross-reference by powder, bullet, primer or brass.
 - **Print lot labels** (details below).
+- **Component inventory.** Keep your powders, bullets, primers and brass with their lot numbers and quantities, then pick them from drop-downs when you build a lot or a test. It estimates how much of each you have used from the lots you built.
 - **US or metric units.** Pick fps or m/s, grains or grams, inches or mm, °F or °C under **Settings (units)**. Your saved data is never converted, only what is shown and typed.
 - **Your data stays yours.** It is stored in a database on your own computer, backed up automatically every day, and never sent anywhere. No account and no internet connection needed.
 
@@ -89,6 +90,6 @@ Free for personal and other noncommercial use; the source is available to read a
 
 - Code signing and automatic updates for the Windows installer.
 - Importers for common chronograph file formats (LabRadar, MagnetoSpeed, Garmin Xero, and others).
-- A component inventory ledger; automatic hole detection on target photos; phone entry and sync.
+- Automatic hole detection on target photos; phone entry and sync.
 - An accessibility audit.
 - A lawyer's review of the license, trademark and contributor documents.

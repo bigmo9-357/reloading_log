@@ -3,11 +3,12 @@
 // incoming data (an import, a restore) is validated and migrated before it touches the
 // database. Pure functions, no I/O, so it is easy to unit test.
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 // Version history:
 //   1 = browser-only builds: a bare { store: [records] } dump with no envelope.
 //   2 = SQLite-backed builds: exports are wrapped in an envelope that names the app and version.
-const STORES = ['firearms', 'lots', 'testRuns', 'recipes', 'shots', 'sources'];
+//   3 = adds the 'components' store (component inventory). Older apps would drop it silently, so they refuse the file.
+const STORES = ['firearms', 'lots', 'testRuns', 'recipes', 'shots', 'sources', 'components'];
 // Each child record points at its parent through this field. It is also indexed in the DB.
 const PARENT_FIELD = { lots: 'firearmId', testRuns: 'lotId', recipes: 'testRunId', shots: 'recipeId' };
 const MAX_RECORD_BYTES = 25 * 1024 * 1024; // a record with an embedded target photo can be large
@@ -20,6 +21,7 @@ function wrapExport(data, appVersion) {
 // Upgrades older data shapes one version at a time. Add an entry whenever the shape changes.
 const MIGRATIONS = {
   1: (data) => data, // v1 -> v2 changed the wrapper only, not the records
+  2: (data) => data, // v2 -> v3 added an empty-by-default store; nothing to convert
 };
 
 function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }

@@ -496,3 +496,10 @@ code { font-family: Consolas, monospace; font-size: 0.85em; word-break: break-al
   body.print-labels .ls-page { page-break-after: always; break-after: page; }
   body.print-labels .ls-page:last-child { page-break-after: auto; break-after: auto; }
 }
+
+/* Component inventory */
+.comp-pick { margin-bottom: 4px; }
+.c-qty-row { display: flex; gap: 8px; }
+.c-qty-row select { width: auto; }
+.comp-table tr.retired { opacity: 0.6; }
+.comp-table td.low { color: var(--warn); font-weight: 600; }

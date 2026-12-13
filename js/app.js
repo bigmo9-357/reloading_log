@@ -75,6 +75,7 @@ async function router() {
     if (parts[0] === 'settings') return await renderSettings();
     if (parts[0] === 'compare') return await renderComparePane();
     if (parts[0] === 'ammo') return await renderAmmo();
+    if (parts[0] === 'components') return await renderComponents();
     await renderDashboard();
   } catch (err) {
     // A render error should never leave the page silently stuck on stale content.
@@ -132,6 +133,7 @@ function buildSkeleton() {
 
   const footer = document.getElementById('sidebar-footer');
   footer.appendChild(el('<a href="#/ammo" class="sidebar-footer-link">Ammo Inventory</a>'));
+  footer.appendChild(el('<a href="#/components" class="sidebar-footer-link">Component Inventory</a>'));
   footer.appendChild(el('<a href="#/settings" class="sidebar-footer-link">Settings (units)</a>'));
   footer.appendChild(el('<a href="#/data" class="sidebar-footer-link">Data &amp; Storage</a>'));
   footer.appendChild(el('<a href="#/compare" class="sidebar-footer-link">Compare Test Runs</a>'));
@@ -666,6 +668,8 @@ async function openLotForm(firearmId, existing) {
     getDistinctFieldValues('lots', 'bulletLot'),
     getDistinctFieldValues('lots', 'brassLot'),
   ]);
+  const [cPowder, cBullet, cPrimer, cBrass] = await Promise.all(COMP_KINDS.map((k) => loadComponents(k.key, existing?.[k.link])));
+  const cAny = cPowder.length + cBullet.length + cPrimer.length + cBrass.length > 0;
   const overlay = el(`
     <div class="modal-overlay">
       <div class="modal">
@@ -675,11 +679,12 @@ async function openLotForm(firearmId, existing) {
         <details class="lot-load-details" open>
           <summary>How this lot is loaded</summary>
           <label>Caliber <input class="l-caliber" value="${esc(existing?.caliber || '')}"></label>
-          <label>Powder <input class="l-loadpowder" value="${esc(existing?.loadPowder || '')}" placeholder="brand and type"></label>
+          ${cAny ? '' : '<p class="ga-muted">Tip: add your powders, bullets, primers and brass under <a href="#/components" class="text-link">Component Inventory</a> and you can pick them from a list here.</p>'}
+          <label>Powder ${componentSelectHtml(cPowder, 'l-pick-powder', 'Powder: pick from your inventory', existing?.powderComponentId)}<input class="l-loadpowder" value="${esc(existing?.loadPowder || '')}" placeholder="brand and type"></label>
           <label>Charge (${esc(Units.label('weight'))}) <input type="number" step="any" class="l-loadcharge" value="${esc(Units.input('weight', existing?.loadCharge))}"></label>
-          <label>Bullet <input class="l-loadbullet" value="${esc(existing?.loadBullet || '')}" placeholder="brand, weight, type"></label>
-          <label>Primer <input class="l-loadprimer" value="${esc(existing?.loadPrimer || '')}"></label>
-          <label>Brass (make) <input class="l-loadbrass" value="${esc(existing?.loadBrass || '')}"></label>
+          <label>Bullet ${componentSelectHtml(cBullet, 'l-pick-bullet', 'Bullet: pick from your inventory', existing?.bulletComponentId)}<input class="l-loadbullet" value="${esc(existing?.loadBullet || '')}" placeholder="brand, weight, type"></label>
+          <label>Primer ${componentSelectHtml(cPrimer, 'l-pick-primer', 'Primer: pick from your inventory', existing?.primerComponentId)}<input class="l-loadprimer" value="${esc(existing?.loadPrimer || '')}"></label>
+          <label>Brass (make) ${componentSelectHtml(cBrass, 'l-pick-brass', 'Brass: pick from your inventory', existing?.brassComponentId)}<input class="l-loadbrass" value="${esc(existing?.loadBrass || '')}"></label>
           <label>Headstamp <input class="l-loadheadstamp" value="${esc(existing?.loadHeadstamp || '')}" placeholder="e.g. LC 23"></label>
           <label>COAL (${esc(Units.label('length'))}) <input type="number" step="any" class="l-loadcoal" value="${esc(Units.input('length', existing?.loadCoal))}"></label>
           <label>CBTO (${esc(Units.label('length'))}) <input type="number" step="any" class="l-loadcbto" value="${esc(Units.input('length', existing?.loadCbto))}"></label>
@@ -707,6 +712,10 @@ async function openLotForm(firearmId, existing) {
     </div>`);
   document.body.appendChild(overlay);
   wireModalKeyboard(overlay);
+  wireComponentPick(overlay, '.l-pick-powder', '.l-loadpowder', '.l-powder', cPowder);
+  wireComponentPick(overlay, '.l-pick-bullet', '.l-loadbullet', '.l-bullet', cBullet);
+  wireComponentPick(overlay, '.l-pick-primer', '.l-loadprimer', '.l-primer', cPrimer);
+  wireComponentPick(overlay, '.l-pick-brass', '.l-loadbrass', '.l-brass', cBrass);
   overlay.querySelector('.l-firearm').addEventListener('change', (e) => {
     const cal = e.target.selectedOptions[0]?.dataset.cal;
     const calInput = overlay.querySelector('.l-caliber');
@@ -723,6 +732,10 @@ async function openLotForm(firearmId, existing) {
     obj.loadBullet = q('.l-loadbullet'); obj.loadPrimer = q('.l-loadprimer'); obj.loadBrass = q('.l-loadbrass');
     obj.loadCoal = nq('.l-loadcoal', 'length'); obj.loadCbto = nq('.l-loadcbto', 'length'); obj.loadHeadstamp = q('.l-loadheadstamp'); obj.loadOther = q('.l-loadother');
     obj.roundsLoaded = n('.l-rounds'); obj.location = q('.l-location');
+    // Links to inventory items (only when one was picked and the text was not changed afterwards).
+    const link = (sel) => overlay.querySelector(sel)?.value || null;
+    obj.powderComponentId = link('.l-pick-powder'); obj.bulletComponentId = link('.l-pick-bullet');
+    obj.primerComponentId = link('.l-pick-primer'); obj.brassComponentId = link('.l-pick-brass');
     obj.name = overlay.querySelector('.l-name').value.trim() || 'Unnamed Lot';
     obj.dateLoaded = overlay.querySelector('.l-date').value || null;
     obj.powderLot = overlay.querySelector('.l-powder').value.trim();
@@ -1140,14 +1153,15 @@ async function stepDefaultsSection(run) {
     getDistinctFieldValues('recipes', 'primer'),
     getDistinctFieldValues('recipes', 'bullet'),
   ]);
+  const [cPrimers, cBullets] = await Promise.all([loadComponents('primer'), loadComponents('bullet')]);
   const wrap = el('<div class="step-defaults"></div>');
   const sourceOptions = ['<option value="">\u2014 pick a saved source \u2014</option>']
     .concat(sources.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
     .join('');
   const form = el(`
     <div class="pd-form">
-      <label>Primer <input class="sd-primer" list="dl-sd-primer" value="${esc(d.primer || '')}"></label>
-      <label>Bullet <input class="sd-bullet" list="dl-sd-bullet" value="${esc(d.bullet || '')}"></label>
+      <label>Primer ${componentSelectHtml(cPrimers, 'sd-pick-primer', 'Primer: pick from your inventory')}<input class="sd-primer" list="dl-sd-primer" value="${esc(d.primer || '')}"></label>
+      <label>Bullet ${componentSelectHtml(cBullets, 'sd-pick-bullet', 'Bullet: pick from your inventory')}<input class="sd-bullet" list="dl-sd-bullet" value="${esc(d.bullet || '')}"></label>
       <label>Seating depth / CBTO note <input class="sd-seating" value="${esc(d.seatingDepthNote || '')}"></label>
       <label>Temp (${esc(Units.label('temp'))}) <input type="number" step="any" class="sd-temp" value="${esc(Units.input('temp', d.envTemp))}"></label>
       <label>Humidity (%) <input type="number" class="sd-hum" value="${esc(d.envHumidity ?? '')}"></label>
@@ -1167,6 +1181,8 @@ async function stepDefaultsSection(run) {
     </div>
   `);
   wrap.appendChild(form);
+  wireComponentPick(form, '.sd-pick-primer', '.sd-primer', null, cPrimers);
+  wireComponentPick(form, '.sd-pick-bullet', '.sd-bullet', null, cBullets);
   form.querySelector('.sd-source-pick').addEventListener('change', (e) => {
     const src = sources.find((s) => s.id === e.target.value);
     if (!src) return;
@@ -1304,13 +1320,14 @@ async function openRecipeForm(testRunId, testType, existing, run) {
     getDistinctFieldValues('recipes', 'primer'),
     getDistinctFieldValues('recipes', 'bullet'),
   ]);
+  const [cPrimers, cBullets] = await Promise.all([loadComponents('primer'), loadComponents('bullet')]);
   const overlay = el(`
     <div class="modal-overlay">
       <div class="modal">
         <h3>${existing ? 'Edit' : 'Add'} Step</h3>
         <label>${esc(type.xAxis.label)} <input type="number" step="any" class="r-x" value="${esc(Units.xInput(type, existing?.x))}"></label>
-        <label>Primer <input class="r-primer" list="dl-recipe-primer" value="${esc(existing?.primer ?? d.primer ?? '')}"></label>
-        <label>Bullet <input class="r-bullet" list="dl-recipe-bullet" value="${esc(existing?.bullet ?? d.bullet ?? '')}"></label>
+        <label>Primer ${componentSelectHtml(cPrimers, 'r-pick-primer', 'Primer: pick from your inventory')}<input class="r-primer" list="dl-recipe-primer" value="${esc(existing?.primer ?? d.primer ?? '')}"></label>
+        <label>Bullet ${componentSelectHtml(cBullets, 'r-pick-bullet', 'Bullet: pick from your inventory')}<input class="r-bullet" list="dl-recipe-bullet" value="${esc(existing?.bullet ?? d.bullet ?? '')}"></label>
         <label>Seating depth / CBTO note <input class="r-seating" value="${esc(existing?.seatingDepthNote ?? d.seatingDepthNote ?? '')}"></label>
         <label>Notes <textarea class="r-notes">${esc(existing?.notes || '')}</textarea></label>
         ${datalistHtml('dl-recipe-primer', primerVals)}
@@ -1323,6 +1340,8 @@ async function openRecipeForm(testRunId, testType, existing, run) {
     </div>`);
   document.body.appendChild(overlay);
   wireModalKeyboard(overlay);
+  wireComponentPick(overlay, '.r-pick-primer', '.r-primer', null, cPrimers);
+  wireComponentPick(overlay, '.r-pick-bullet', '.r-bullet', null, cBullets);
   overlay.querySelector('.cancel').addEventListener('click', () => overlay.remove());
   overlay.querySelector('.save').addEventListener('click', async () => {
     const xVal = Units.xRead(type, overlay.querySelector('.r-x').value);

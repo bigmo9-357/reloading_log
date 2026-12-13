@@ -2,7 +2,7 @@
 // makes the app eligible for "Install" in Chrome/Edge (a real window, its own icon, no
 // address bar — the closest a plain web app gets to feeling like native software).
 
-const CACHE_NAME = 'reload-log-v8';
+const CACHE_NAME = 'reload-log-v9';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/ux.js',
   './js/settings.js',
   './js/ammo.js',
+  './js/components.js',
   './js/charts.js',
   './js/labels.js',
   './js/testTypes.js',
